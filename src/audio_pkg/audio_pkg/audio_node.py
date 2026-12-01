@@ -14,6 +14,7 @@ class MainNode(Node):
 
         # constantes
         self.max_travel_dist = 500 # distancia maxima para recorrer dada por setup (en metros)
+        self.distance_setting = 20 # distancia que se suma o resta al hacer setup de distancia a correr (con B y C)
 
         # variables de topicos
         self.recent_distance = 0.0
@@ -43,12 +44,12 @@ class MainNode(Node):
 
         # Timers
         self.serial_timer = self.create_timer(0.05, self.read_esp32)  # 20 Hz para leer control
+        self.dist_timer = self.create_timer(0.5, self.dist_traveled)     # cada medio segundo se aumenta distancia recorrida
         self.timer = self.create_timer(0.1, self.arduino_info)        # 10 Hz para audio/telemetría
         self.get_logger().info("Inicio de log nodo principal")
 
     def distance_callback(self, msg):
         self.recent_distance = msg.data
-        self.total_distance += self.recent_distance
 
     def speed_callback(self, msg):
         self.speed_aprox = msg.data
@@ -84,12 +85,12 @@ class MainNode(Node):
                 self.state = "MOVING"
         elif btn == 'B':
             if self.state == "SETUP" and self.setup_dist <= self.max_travel_dist:
-                self.setup_dist += 50  # se aumenta/disminuye en 50 metros 
+                self.setup_dist += self.distance_setting
             if self.state == "MOVING":
                 self.send_to_esp32("AUDIO_STATUS\n")  # cambiar por audio que diga distancia recorrida
         elif btn == 'C':
             if self.state == "SETUP" and self.setup_dist > 0:
-                self.setup_dist -= 50
+                self.setup_dist -= self.distance_setting
         elif btn == 'D':
             if self.state == "PAUSED":
                 self.state = "SETUP"   # retorna a modo setup
@@ -106,6 +107,16 @@ class MainNode(Node):
         """Envía comandos al ESP32 (ej. para activar audios en el parlante)."""
         if self.ser is not None and self.ser.is_open:
             self.ser.write(text.encode('utf-8'))
+
+    def dist_traveled(self):
+        if self.state == "SETUP":
+            self.total_distance = 0
+        if self.state == "MOVING":
+            self.total_distance += self.recent_distance
+            if self.total_distance >= self.setup_dist:
+                self.state = "SETUP"
+                self.total_distance = 0
+                self.send_to_esp32("AUDIO_STATUS\n")  # agregar que avise entrenamiento terminado
 
     def arduino_info(self):
         # self.get_logger().info(
