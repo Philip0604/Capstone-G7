@@ -5,19 +5,31 @@ from std_msgs.msg import Bool, Float32, String
 
 
 class MainNode(Node):
+    # constantes
+    MAX_TRAVEL_DIST = 500 # distancia maxima para recorrer dada por setup (en metros)
+    DIST_CHANGE = 20 # distancia que se suma o resta al hacer setup de distancia a correr (con B y C)
+    AUDIO_MSGS = {  # son los comandos de voz que se pueden reproducir
+        "DERECHA": b'1',  # comienza giro a la derecha
+        "IZQUIERDA": b'2', # comienza giro a izquierda
+        "PAUSA": b'3', # se detiene y se pone en pausa el robot
+        "INICIO": b'4', # inicia el recorrido
+        "DIST_RECORRIDA_1": b"5", # menos del 25% de la distancia setup recorrida
+        "DIST_RECORRIDA_2": b"6", # menos del 50% de la distancia setup recorrida
+        "DIST_RECORRIDA_3": b"7", # menos del 75% de la distancia setup recorrida
+        "DIST_RECORRIDA_4": b"8", # menos del 100% de la distancia setup recorrida
+        "REANUDAR": b"9",  # se reanuda el entrenamiento (despues de pausa)
+        "USUARIO_NO_DETECTADO": b"10", # el usuario sale sale del frame de la camara
+        "TERMINO": b"11", # se completa el entrenamiento
+        # agregar mas
+    }
+    # UART en Raspberry Pi (GPIO 14 = TX, GPIO 15 = RX -> /dev/serial0)
+    SERIAL_PORT = '/dev/serial0'
+    BAUD_RATE = 115200
+
+    
     def __init__(self):
         super().__init__('audio_node')
-
-        # UART en Raspberry Pi (GPIO 14 = TX, GPIO 15 = RX -> /dev/serial0)
-        self.SERIAL_PORT = '/dev/serial0'
-        self.BAUD_RATE = 115200
-
-        # constantes
-        self.max_travel_dist = 500 # distancia maxima para recorrer dada por setup (en metros)
-        self.distance_setting = 20 # distancia que se suma o resta al hacer setup de distancia a correr (con B y C)
-
         # variables de topicos
-        self.recent_distance = 0.0
         self.speed_aprox = 0.0
         self.user_found = False
         self.total_distance = 0.0
@@ -44,12 +56,18 @@ class MainNode(Node):
 
         # Timers
         self.serial_timer = self.create_timer(0.05, self.read_esp32)  # 20 Hz para leer control
-        self.dist_timer = self.create_timer(0.5, self.dist_traveled)     # cada medio segundo se aumenta distancia recorrida
         self.timer = self.create_timer(0.1, self.arduino_info)        # 10 Hz para audio/telemetría
         self.get_logger().info("Inicio de log nodo principal")
 
     def distance_callback(self, msg):
-        self.recent_distance = msg.data
+        recent_distance = msg.data
+        if self.state == "MOVING":
+            self.total_distance += recent_distance
+            if self.total_distance >= self.setup_dist:
+                self.state = "SETUP"
+                self.total_distance = 0
+                self.setup_dist = 0
+                self.play_audio("TERMINO")  # se avisa que termino el etrenamiento y se devuelve a setup
 
     def speed_callback(self, msg):
         self.speed_aprox = msg.data
@@ -76,24 +94,40 @@ class MainNode(Node):
         prev_state = self.state
 
         if btn == 'A':
-            if self.state == "SETUP" and self.setup_dist > 0:
+            if self.state == "SETUP" and self.setup_dist > 0: # inicia entrenamiento
                 self.state = "MOVING"
-
+                self.play_audio("INICIO")
             elif self.state == "MOVING": # apretar A mientras se mueve detiene el robot (en pausa)
                 self.state = "PAUSED"
+                self.play_audio("PAUSA")
             elif self.state == "PAUSED":
                 self.state = "MOVING"
+
         elif btn == 'B':
-            if self.state == "SETUP" and self.setup_dist <= self.max_travel_dist:
-                self.setup_dist += self.distance_setting
-            if self.state == "MOVING":
-                self.send_to_esp32("AUDIO_STATUS\n")  # cambiar por audio que diga distancia recorrida
+            if self.state == "SETUP" and self.setup_dist <= self.MAX_TRAVEL_DIST:
+                self.setup_dist += self.DIST_CHANGE
+            if self.state == "MOVING":  # se indica distancia recorrida del total
+                percent_traveled = self.total_distance / self.setup_dist
+                if percent_traveled < 0.25:
+                    self.play_audio("DIST_RECORRIDA_1")
+                if percent_traveled < 0.50:
+                    self.play_audio("DIST_RECORRIDA_2")
+                if percent_traveled < 0.75:
+                    self.play_audio("DIST_RECORRIDA_3")
+                if percent_traveled < 1.00:
+                    self.play_audio("DIST_RECORRIDA_4")
+
         elif btn == 'C':
             if self.state == "SETUP" and self.setup_dist > 0:
-                self.setup_dist -= self.distance_setting
+                self.setup_dist -= self.DIST_CHANGE
+                if self.state == "MOVING":  # se indica velocidad aproximada actual
+                    pass #agregar
+
         elif btn == 'D':
             if self.state == "PAUSED":
-                self.state = "SETUP"   # retorna a modo setup
+                self.state = "SETUP"   # retorna a modo setup (se reinicia)
+                self.total_distance = 0
+                self.setup_dist = 0
             # tal vez agregar para cambiar modo de funcionamiento (desde setup)
 
         self.get_logger().info(f"Botón {btn} presionado | Estado: {prev_state} -> {self.state}")
@@ -103,20 +137,10 @@ class MainNode(Node):
             msg.data = self.state
             self.pub_state.publish(msg)
 
-    def send_to_esp32(self, text: str):
-        """Envía comandos al ESP32 (ej. para activar audios en el parlante)."""
-        if self.ser is not None and self.ser.is_open:
-            self.ser.write(text.encode('utf-8'))
-
-    def dist_traveled(self):
-        if self.state == "SETUP":
-            self.total_distance = 0
-        if self.state == "MOVING":
-            self.total_distance += self.recent_distance
-            if self.total_distance >= self.setup_dist:
-                self.state = "SETUP"
-                self.total_distance = 0
-                self.send_to_esp32("AUDIO_STATUS\n")  # agregar que avise entrenamiento terminado
+    def play_audio(self, audio_cmd: str):
+        """Envía el número del mensaje a reproducir en el parlante"""
+        if self.ser is not None and self.ser.is_open and audio_cmd in self.AUDIO_MSGS:
+            self.ser.write(self.AUDIO_MSGS[audio_cmd])
 
     def arduino_info(self):
         # self.get_logger().info(
