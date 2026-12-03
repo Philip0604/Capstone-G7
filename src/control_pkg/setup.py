@@ -29,6 +29,7 @@ setup(
     entry_points={
         'console_scripts': [
             'pid_message_node = control_pkg.pid_message_node:main',
+            'pid_message_node_nuevo = control_pkg.pid_message_node_nuevo:main',
         ],
     },
 )
