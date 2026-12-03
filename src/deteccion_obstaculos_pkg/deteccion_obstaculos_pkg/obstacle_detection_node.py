@@ -45,11 +45,9 @@ class ObstacleDetectionNode(Node):
         super().__init__('obstacle_detection_node')
 
         dp = self.declare_parameter
-        dp('topico_profundidad', '/camera/depth/image')
-        dp('topico_info', '/camera/depth/camera_info')
         dp('frecuencia_max', 10.0)          # Hz (0 = procesar todos los frames)
         # Deteccion
-        dp('distancia_max_m', 5.0)
+        dp('distancia_max_m', 6.0)
         dp('distancia_min_m', 0.3)          # la D435 no mide bien mas cerca
         dp('altura_min_m', 0.10)            # mas bajo que esto se considera piso
         dp('altura_max_m', 1.8)             # mas alto: ramas, techos (no chocan)
@@ -58,7 +56,7 @@ class ObstacleDetectionNode(Node):
         dp('paso_640', 4)                   # 1 de cada N px (N en una imagen de 640 de ancho)
         dp('area_min_640', 128.0)           # px (a 640 de ancho): menos que esto es ruido
         dp('frames_confirmar', 2)           # frames seguidos para declarar obstaculo
-        dp('frames_liberar', 3)             # frames seguidos sin obstaculo para liberarlo
+        dp('frames_liberar', 2)             # frames seguidos sin obstaculo para liberarlo
         # Calibracion
         dp('altura_camara_m', 0.25)
         dp('inclinacion_deg', 0.0)          # > 0: camara mirando hacia abajo
@@ -69,7 +67,7 @@ class ObstacleDetectionNode(Node):
         # Intrinsecos por defecto (si no llega camera_info), para 640 px de ancho
         dp('fx_640', Intrinsecos.FX_640)
         dp('fy_640', Intrinsecos.FY_640)
-        dp('publicar_mascara', False)
+        dp('publicar_mascara', True)  # publica /obstaculo/mascara (mono8) para debug
 
         g = lambda n: self.get_parameter(n).value  # noqa: E731
         self.ruta_cal = os.path.expanduser(str(g('ruta_calibracion')))
@@ -97,9 +95,9 @@ class ObstacleDetectionNode(Node):
         self.cuenta_si = self.cuenta_no = 0
         self.ultima_distancia = -1.0
 
-        self.create_subscription(Image, g('topico_profundidad'), self.depth_callback,
+        self.create_subscription(Image, '/camera/depth/image', self.depth_callback,
                                  qos_profile_sensor_data)
-        self.create_subscription(CameraInfo, g('topico_info'), self.info_callback,
+        self.create_subscription(CameraInfo, '/camera/depth/camera_info', self.info_callback,
                                  qos_profile_sensor_data)
         self.pub_det = self.create_publisher(Bool, '/obstaculo/detectado', 10)
         self.pub_dist = self.create_publisher(Float32, '/obstaculo/distancia', 10)
@@ -114,7 +112,7 @@ class ObstacleDetectionNode(Node):
             f'Deteccion de obstaculos iniciada (hasta {self.detector.distancia_max:.1f} m, '
             f'altura > {self.detector.altura_min:.2f} m). {self.detector.calibracion}')
 
-    # ------------------------------------------------------------ calibracion
+    # CALIBRACIÓN --------------------------------------------------------------
     def cargar_calibracion(self):
         if os.path.isfile(self.ruta_cal):
             try:
@@ -167,7 +165,7 @@ class ObstacleDetectionNode(Node):
             f'Calibracion OK: altura={cal.altura:.3f} m, inclinacion={cal.inclinacion_deg:+.2f} deg, '
             f'roll={cal.roll_deg:+.2f} deg ({donde})')
 
-    # ---------------------------------------------------------------- entradas
+    # ENTRADAS ------------------------------------------------------------------
     def info_callback(self, msg):
         k = msg.k
         if k[0] > 0 and k[4] > 0:
@@ -199,7 +197,7 @@ class ObstacleDetectionNode(Node):
 
     # ---------------------------------------------------------------- salidas
     def publicar(self, res, header):
-        # Histeresis: evita que la salida "parpadee" con ruido de un frame
+        # Evitar que la salida "parpadee" con ruido de un frame
         if res['hay_obstaculo']:
             self.cuenta_si, self.cuenta_no = self.cuenta_si + 1, 0
             self.ultima_distancia = res['distancia']
