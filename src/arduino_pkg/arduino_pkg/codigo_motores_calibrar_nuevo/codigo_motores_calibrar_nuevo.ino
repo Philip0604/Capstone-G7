@@ -1,6 +1,3 @@
-#include <micro_ros_arduino.h>
-#include <std_msgs/msg/string.h>
-
 // Código motores con micro-ROS, reconexión automática con el agente y control de velocidad y distancia con PID.
 #include <Sabertooth.h>
 #include <Arduino.h>
@@ -15,9 +12,13 @@
 #include <rclc/executor.h>
 #include <rmw_microros/rmw_microros.h>
 #include <geometry_msgs/msg/vector3.h>
+#include <std_msgs/msg/string.h>
 // #include <std_msgs/msg/float32.h>
 #include <std_msgs/msg/bool.h>
 // #include <std_msgs/msg/Int32.h>
+
+enum TipoPrueba { SIN_PRUEBA, PRUEBA_CMD, PRUEBA_RPM }; // se mueven estas lineas al principio para que no generen problemas
+class PID;
 
 // DRIVER MOTORES
 Sabertooth ST(128, Serial2);   // se crea "ST" que representa el sabertooth con address 128 y en serial2 (deberia ser serial1, pero parece que no xd)
@@ -72,7 +73,7 @@ float FILTRO_RPM = 0.5f;  // filtro de la medicion de rpm (1 = sin filtro). 1 pu
 // El ancho de la cara (px) NO es lineal con la distancia: ancho * distancia ~ constante.
 // Medido: 33 px ~ 2.7 m y 37 px ~ 2.4 m  ->  K_CARA ~ 89 px*m. Recalibrar si se cambia la webcam o su resolucion.
 float K_CARA = 89.0f;               // px * m
-float DISTANCIA_OBJETIVO_M = 2.2f;  // m (equivale a 40 px, el objetivo anterior)
+float DISTANCIA_OBJETIVO_M = 2.6f;  // m (equivale a __, el objetivo anterior)
 float ZONA_MUERTA_M = 0.10f;        // si el usuario esta a menos de 10 cm de mas cerca que el objetivo no se avanza
 float KP_DIST = 80.0f;              // rpm por metro que el usuario esta MAS CERCA que el objetivo
 float KI_DIST = 0.0f;               // rpm por (m * s): con > 0 se elimina la diferencia al caminar a velocidad constante
@@ -100,8 +101,8 @@ volatile long cuentaR = 0;
 long anteriorL = 0;    // cuenta pasada de los encoders R y L
 long anteriorR = 0;
 
-void encL() { cuentaL += digitalRead(PIN_ENC_L_B) ? 1 : -1; }  // a cuentaL se le suma el resultado de: if el pin esta high (1), entonces es 1 y si no entonces es -1
-void encR() { cuentaR += digitalRead(PIN_ENC_R_B) ? -1 : 1; }
+void encL() { cuentaL += digitalRead(PIN_ENC_L_B) ? -1 : 1; }  // a cuentaL se le suma el resultado de: if el pin esta high (1), entonces es 1 y si no entonces es -1
+void encR() { cuentaR += digitalRead(PIN_ENC_R_B) ? 1 : -1; }
 
 // PID con anti-windup y derivada sobre la medicion (no "salta" al cambiar el objetivo).
 // Las ganancias son punteros para poder cambiarlas en vivo con /arduino/ajuste.
@@ -165,7 +166,6 @@ float rpmBase = 0;                  // velocidad base despues de la rampa de ace
 float distUsuarioM = 0;             // distancia estimada al usuario (solo para el log)
 
 // Pruebas de calibracion (comandos 'prueba_cmd' y 'prueba_rpm' por /arduino/ajuste)
-enum TipoPrueba { SIN_PRUEBA, PRUEBA_CMD, PRUEBA_RPM };
 TipoPrueba prueba = SIN_PRUEBA;
 float valorPrueba = 0;
 unsigned long inicioPrueba = 0;
@@ -562,7 +562,7 @@ void controlar(unsigned long ahora) {
             objetivoLeft = constrain(base - correccion, 0.0f, RPM_MAX);   // invertir signos si dobla a direccion opuesta
             objetivoRight = constrain(base + correccion, 0.0f, RPM_MAX);
             motivo = (base > 0.0f) ? "MOVIENDO"
-                   : "QUIETO: velocidad base 0 (usuario lejos o a la distancia objetivo)";
+                   : "QUIETO: velocidad base 0";
         }
         velLeft = comandoRueda(pidLeft, objetivoLeft, rpmFiltL, dt);
         velRight = comandoRueda(pidRight, objetivoRight, rpmFiltR, dt);
@@ -570,7 +570,7 @@ void controlar(unsigned long ahora) {
 
     // para avanzar, ambos valores son positivos
     ST.motor(1, velLeft);
-    ST.motor(2, velRight);
+    ST.motor(2, -velRight);
 
     // valores para el log
     logBase = base; logObjL = objetivoLeft; logObjR = objetivoRight;
@@ -591,7 +591,7 @@ void publicarEstado(unsigned long ahora) {
 
     int n = snprintf(buffer_estado, sizeof(buffer_estado),
         "%s | t=%lu pid_data hace %ldms lat=%d ang=%d cara=%dpx (%dcm) | usuario=%d (hace %ldms) | "
-        "base=%d objL=%d objR=%d rpmL=%d rpmR=%d cmdL=%d cmdR=%d",
+        "\nbase=%d objL=%d objR=%d rpmL=%d rpmR=%d cmdL=%d cmdR=%d",
         motivo, ahora, hacePid,
         (int)(errorLateral * 100), (int)(errorAngular * 100), distancia, (int)(distUsuarioM * 100),
         (int)usuarioDetectado, haceCara,
