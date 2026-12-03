@@ -35,7 +35,7 @@ class MainNode(Node):
         "TIEMPO_PASADO_1":      b"21\n",
         "TIEMPO_PASADO_2":      b"22\n",
         "TIEMPO_PASADO_3":      b"23\n",
-        # agregar mas
+        "TIEMPO_PASADO_4":      b"24\n",
     }
     # UART en Raspberry Pi (GPIO 14 = TX, GPIO 15 = RX -> /dev/serial0)
     SERIAL_PORT = '/dev/serial0'
@@ -170,6 +170,8 @@ class MainNode(Node):
                     self.play_audio("DIST_RECORRIDA_2")
                 elif percent_traveled < 0.75:
                     self.play_audio("DIST_RECORRIDA_3")
+                elif percent_traveled < 1.00:
+                    self.play_audio("DIST_RECORRIDA_4")
             elif self.state == "MOVING" and self.time_mode:  # se indica distancia recorrida del total
                 percent_time = self.time_passed / (self.setup_time*60)
                 if percent_time < 0.25:
@@ -178,6 +180,8 @@ class MainNode(Node):
                     self.play_audio("TIEMPO_PASADO_2")
                 elif percent_time < 0.75:
                     self.play_audio("TIEMPO_PASADO_3")
+                elif percent_traveled < 1.00:
+                    self.play_audio("TIEMPO_PASADO_4")
 
         elif btn == 'C':
             if self.state == "SETUP":
