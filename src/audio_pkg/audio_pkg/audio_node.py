@@ -195,13 +195,14 @@ class MainNode(Node):
                 if self.time_mode:
                     self.play_audio("MODO_TIEMPO")
                 if not self.time_mode:
-                    self.play_audio("MODO DISTANCIA")
+                    self.play_audio("MODO_DISTANCIA")
             elif self.state == "PAUSED":
                 self.state = "SETUP"   # retorna a modo setup (se reinicia)
                 self.total_distance = 0
                 self.time_passed = 0
                 self.setup_dist = 0
                 self.setup_time = 0
+                self.play_audio("REINICIAR")
 
         self.get_logger().info(f"Botón {btn} presionado | Estado: {prev_state} -> {self.state}")
 
