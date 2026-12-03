@@ -55,8 +55,8 @@ class ObstacleDetectionNode(Node):
         dp('altura_max_m', 1.8)             # mas alto: ramas, techos (no chocan)
         dp('tolerancia_por_metro', 0.02)    # +2 cm de altura_min por cada metro
         dp('ancho_corredor_m', 0.0)         # 0 = todo el campo de vision
-        dp('paso', 4)                       # se usa 1 de cada 'paso' pixeles
-        dp('min_celdas', 8)                 # tamano minimo de un obstaculo (celdas)
+        dp('paso_640', 4)                   # 1 de cada N px (N en una imagen de 640 de ancho)
+        dp('area_min_640', 128.0)           # px (a 640 de ancho): menos que esto es ruido
         dp('frames_confirmar', 2)           # frames seguidos para declarar obstaculo
         dp('frames_liberar', 3)             # frames seguidos sin obstaculo para liberarlo
         # Calibracion
@@ -87,8 +87,8 @@ class ObstacleDetectionNode(Node):
             distancia_max=float(g('distancia_max_m')), distancia_min=float(g('distancia_min_m')),
             altura_min=float(g('altura_min_m')), altura_max=float(g('altura_max_m')),
             tolerancia_por_metro=float(g('tolerancia_por_metro')),
-            ancho_corredor=float(g('ancho_corredor_m')), paso=int(g('paso')),
-            min_celdas=int(g('min_celdas')))
+            ancho_corredor=float(g('ancho_corredor_m')), paso_640=float(g('paso_640')),
+            area_min_640=float(g('area_min_640')))
 
         self.intr = None            # de camera_info
         self.calibrador = None

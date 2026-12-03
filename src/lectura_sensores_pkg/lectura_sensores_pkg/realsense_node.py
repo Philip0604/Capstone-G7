@@ -3,6 +3,10 @@
 #   /camera/color/image   (sensor_msgs/Image, bgr8)
 #   /camera/depth/image   (sensor_msgs/Image, 16UC1, en milimetros) -> solo si publicar_profundidad:=true
 #   /camera/depth/camera_info (sensor_msgs/CameraInfo) intrinsecos de la profundidad (mismo caso)
+#
+# Profundidad liviana para la Raspberry (antes: 640x480 a 15 fps = 9.2 MB/s por DDS):
+#   se captura a 424x240 (modo nativo de la D435), se toma 1 de cada 'paso_profundidad'
+#   pixeles (212x120) y se publica a 'fps_profundidad' (5 Hz)  ->  ~0.25 MB/s.
 
 import cv2
 import numpy as np
@@ -22,6 +26,10 @@ class CameraNode(Node):
         self.declare_parameter("fps", 15)
         self.declare_parameter("ancho_publicado", 320)
         self.declare_parameter("publicar_profundidad", False)
+        self.declare_parameter("ancho_profundidad", 424)   # modos D435: 424x240, 480x270, 640x360, 640x480...
+        self.declare_parameter("alto_profundidad", 240)
+        self.declare_parameter("paso_profundidad", 2)      # se publica 1 de cada N pixeles (1 = completa)
+        self.declare_parameter("fps_profundidad", 5.0)     # Hz de publicacion de la profundidad
 
         ancho = int(self.get_parameter("ancho").value)
         alto = int(self.get_parameter("alto").value)
@@ -31,6 +39,13 @@ class CameraNode(Node):
         if 0 < anch_pub < ancho:
             self.tam_pub = (anch_pub, int(round(alto * anch_pub / ancho)))
         self.con_profundidad = bool(self.get_parameter("publicar_profundidad").value)
+        ancho_p = int(self.get_parameter("ancho_profundidad").value)
+        alto_p = int(self.get_parameter("alto_profundidad").value)
+        self.paso_p = max(1, int(self.get_parameter("paso_profundidad").value))
+        fps_p = float(self.get_parameter("fps_profundidad").value)
+        # se publica la profundidad 1 de cada 'cada_n' frames de color
+        self.cada_n = max(1, int(round(fps / fps_p))) if fps_p > 0 else 1
+        self.n_frames = 0
 
         self.color_publisher = self.create_publisher(Image, "/camera/color/image", qos_profile_sensor_data)
         self.depth_publisher = None
@@ -44,11 +59,11 @@ class CameraNode(Node):
         config = rs.config()
         config.enable_stream(rs.stream.color, ancho, alto, rs.format.bgr8, fps)
         if self.con_profundidad:
-            config.enable_stream(rs.stream.depth, ancho, alto, rs.format.z16, fps)
+            config.enable_stream(rs.stream.depth, ancho_p, alto_p, rs.format.z16, fps)
         perfil = self.pipeline.start(config)
         self.depth_info = None
         if self.con_profundidad:
-            self.depth_info = camera_info_profundidad(perfil, ancho, alto)
+            self.depth_info = camera_info_profundidad(perfil, self.paso_p)
             if self.depth_info is None:
                 self.get_logger().warn("No se pudieron leer los intrinsecos de profundidad")
 
@@ -57,7 +72,9 @@ class CameraNode(Node):
         self.ultimo_color = -1
 
         self.get_logger().info(
-            f"Nodo de camara iniciado: {ancho}x{alto} @ {fps} fps, profundidad={'si' if self.con_profundidad else 'no'}")
+            f"Nodo de camara iniciado: {ancho}x{alto} @ {fps} fps, profundidad="
+            + (f"{ancho_p // self.paso_p}x{alto_p // self.paso_p} @ {fps / self.cada_n:.1f} Hz"
+               if self.con_profundidad else "no"))
 
     def publicar_frames(self):
         frames = self.pipeline.poll_for_frames()
@@ -81,11 +98,16 @@ class CameraNode(Node):
         color_msg.header.frame_id = "camera_color_optical_frame"
         self.color_publisher.publish(color_msg)
 
-        # Profundidad solo si esta activada y alguien la esta escuchando
-        if self.depth_publisher is not None and self.depth_publisher.get_subscription_count() > 0:
+        # Profundidad solo si esta activada, alguien la escucha y toca en este frame
+        self.n_frames += 1
+        if (self.depth_publisher is not None and (self.n_frames - 1) % self.cada_n == 0
+                and self.depth_publisher.get_subscription_count() > 0):
             depth_frame = frames.get_depth_frame()
             if depth_frame:
-                depth_msg = cv2_to_imgmsg_16uc1(np.asanyarray(depth_frame.get_data()))
+                prof = np.asanyarray(depth_frame.get_data())
+                if self.paso_p > 1:
+                    prof = prof[::self.paso_p, ::self.paso_p]
+                depth_msg = cv2_to_imgmsg_16uc1(prof)
                 depth_msg.header.stamp = stamp
                 depth_msg.header.frame_id = "camera_depth_optical_frame"
                 self.depth_publisher.publish(depth_msg)
@@ -100,19 +122,24 @@ class CameraNode(Node):
             pass
         super().destroy_node()
 
-def camera_info_profundidad(perfil, ancho, alto):
-    """CameraInfo con los intrinsecos reales del stream de profundidad (None si falla)."""
+def camera_info_profundidad(perfil, paso=1):
+    """
+    CameraInfo con los intrinsecos reales del stream de profundidad (None si falla),
+    ajustados a la imagen publicada (1 de cada 'paso' pixeles: u' = u / paso).
+    """
     try:
         intr = perfil.get_stream(rs.stream.depth).as_video_stream_profile().get_intrinsics()
     except (AttributeError, RuntimeError):
         return None
+    fx, fy, cx, cy = (float(v) / paso for v in (intr.fx, intr.fy, intr.ppx, intr.ppy))
     info = CameraInfo()
-    info.width, info.height = int(intr.width), int(intr.height)
+    info.width = (int(intr.width) + paso - 1) // paso
+    info.height = (int(intr.height) + paso - 1) // paso
     info.distortion_model = "plumb_bob"
     info.d = [float(c) for c in getattr(intr, "coeffs", [0.0] * 5)]
-    info.k = [float(intr.fx), 0.0, float(intr.ppx), 0.0, float(intr.fy), float(intr.ppy), 0.0, 0.0, 1.0]
+    info.k = [fx, 0.0, cx, 0.0, fy, cy, 0.0, 0.0, 1.0]
     info.r = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
-    info.p = [float(intr.fx), 0.0, float(intr.ppx), 0.0, 0.0, float(intr.fy), float(intr.ppy), 0.0, 0.0, 0.0, 1.0, 0.0]
+    info.p = [fx, 0.0, cx, 0.0, 0.0, fy, cy, 0.0, 0.0, 0.0, 1.0, 0.0]
     return info
 
 

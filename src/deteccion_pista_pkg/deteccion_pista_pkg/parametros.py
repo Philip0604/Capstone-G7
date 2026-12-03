@@ -64,3 +64,6 @@ MAX_DIF_ANGULO_PAR = 35.0     # grados: las dos lineas deben ser casi paralelas 
 # --- Normalizacion de errores -------------------------------------------------
 # El Arduino recorta los errores a [-1, 1]; el error angular se divide por este angulo.
 ANGULO_MAX_GRADOS = 30.0
+# Campo de vision horizontal de la camara de color (RealSense D435 RGB: ~69 grados).
+# Se usa para pasar la posicion del punto de fuga a un angulo de rumbo.
+FOV_HORIZONTAL_GRADOS = 69.0

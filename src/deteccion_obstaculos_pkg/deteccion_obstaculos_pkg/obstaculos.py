@@ -40,6 +40,14 @@ class ErrorCalibracion(RuntimeError):
     pass
 
 
+def paso_para(ancho, paso_640):
+    """
+    Paso de muestreo para una imagen de 'ancho' px, equivalente a 'paso_640' en una
+    de 640 px. Asi los parametros valen igual con la profundidad reducida (212x120).
+    """
+    return max(1, int(round(paso_640 * ancho / 640.0)))
+
+
 # ================================================================ calibracion
 class Calibracion:
     """Plano del piso visto desde la camara."""
@@ -157,7 +165,7 @@ def ajustar_plano_piso(puntos, umbral_m=0.02, iteraciones=300, angulo_max_deg=45
         raise ErrorCalibracion(f"Muy pocos puntos de piso validos ({n_pts}). "
                                "Revisa que la camara vea el suelo.")
     rng = np.random.default_rng(semilla)
-    muestra = puntos[rng.choice(n_pts, min(n_pts, 3000), replace=False)]
+    muestra = puntos[rng.choice(n_pts, min(n_pts, 1500), replace=False)]
 
     idx = rng.integers(0, n_pts, (iteraciones, 3))
     p1, p2, p3 = puntos[idx[:, 0]], puntos[idx[:, 1]], puntos[idx[:, 2]]
@@ -199,13 +207,14 @@ class Calibrador:
 
     def __init__(self, n_frames=15, altura_esperada=0.25, tolerancia_altura=0.15,
                  fila_inicio=0.5, distancia_max=4.0, fraccion_min=0.5, umbral_m=0.02,
-                 escala_profundidad=0.001, paso=4):
+                 escala_profundidad=0.001, paso_640=4, iteraciones=150):
         self.n_frames = max(1, int(n_frames))
         self.altura_esperada = altura_esperada
         self.tolerancia_altura = tolerancia_altura
         self.fila_inicio, self.distancia_max = fila_inicio, distancia_max
         self.fraccion_min, self.umbral_m = fraccion_min, umbral_m
-        self.escala, self.paso = escala_profundidad, paso
+        self.escala, self.paso_640 = escala_profundidad, paso_640
+        self.iteraciones = iteraciones
         self.resultados = []
         self.errores = []
         self.vistos = 0
@@ -218,8 +227,9 @@ class Calibrador:
         prof_m = prof.astype(np.float32) * self.escala
         self.vistos += 1
         try:
-            pts = puntos_3d(prof_m, intr, self.paso, self.fila_inicio, self.distancia_max)
-            n, h, frac = ajustar_plano_piso(pts, self.umbral_m, semilla=self.vistos)
+            paso = paso_para(prof.shape[1], self.paso_640)
+            pts = puntos_3d(prof_m, intr, paso, self.fila_inicio, self.distancia_max)
+            n, h, frac = ajustar_plano_piso(pts, self.umbral_m, self.iteraciones, semilla=self.vistos)
             if frac < self.fraccion_min:
                 raise ErrorCalibracion(
                     f"solo {100 * frac:.0f}% de la parte baja de la imagen es piso plano "
@@ -253,16 +263,22 @@ class Calibrador:
 # ================================================================== deteccion
 class DetectorObstaculos:
     def __init__(self, calibracion, distancia_max=5.0, distancia_min=0.3, altura_min=0.10,
-                 altura_max=1.8, tolerancia_por_metro=0.02, ancho_corredor=0.0, paso=4,
-                 min_celdas=8, escala_profundidad=0.001):
+                 altura_max=1.8, tolerancia_por_metro=0.02, ancho_corredor=0.0, paso_640=4,
+                 area_min_640=128.0, escala_profundidad=0.001):
+        """
+        paso_640: se usa 1 de cada N pixeles, con N medido en una imagen de 640 px de
+                  ancho (con la profundidad de 212 px de ancho, paso_640=4 -> 1 de cada 1).
+        area_min_640: area minima de un obstaculo en px de una imagen de 640 de ancho
+                  (128 px ~ caja de 30 cm a 5 m). Grupos mas chicos se ignoran (ruido).
+        """
         self._cache = None
         self.calibracion = calibracion
         self.distancia_max, self.distancia_min = distancia_max, distancia_min
         self.altura_min, self.altura_max = altura_min, altura_max
         self.tol_m = tolerancia_por_metro
         self.ancho_corredor = ancho_corredor
-        self.paso = max(1, int(paso))
-        self.min_celdas = min_celdas
+        self.paso_640 = paso_640
+        self.area_min_640 = area_min_640
         self.escala = escala_profundidad
         self._cache = None  # (clave, ru, rf, rr)
 
@@ -275,11 +291,11 @@ class DetectorObstaculos:
         self._calibracion = cal
         self._cache = None  # los rayos dependen del plano del piso
 
-    def _rayos(self, intr):
+    def _rayos(self, intr, paso):
         cal = self.calibracion
-        clave = (intr.clave(), self.paso)
+        clave = (intr.clave(), paso)
         if self._cache is None or self._cache[0] != clave:
-            rx, ry = rayos(intr, self.paso)
+            rx, ry = rayos(intr, paso)
             # productos punto de cada rayo (x/z, y/z, 1) con los ejes del piso
             ru = cal.arriba[0] * rx + cal.arriba[1] * ry + cal.arriba[2]
             rf = cal.adelante[0] * rx + cal.adelante[1] * ry + cal.adelante[2]
@@ -296,32 +312,40 @@ class DetectorObstaculos:
         y mascara (uint8, resolucion reducida por 'paso').
         """
         intr = intr.escalar_a(prof.shape[1], prof.shape[0])
-        ru, rf, rr = self._rayos(intr)
-        z = prof[::self.paso, ::self.paso].astype(np.float32) * self.escala
+        paso = paso_para(prof.shape[1], self.paso_640)
+        ru, rf, rr = self._rayos(intr, paso)
+        z = prof[::paso, ::paso].astype(np.float32) * self.escala
 
         altura = self.calibracion.altura + z * ru
         adelante = z * rf
+        # Filtro barato primero: con distancia > max, punto sin dato o bajo el umbral
+        # de altura (la mayoria de la imagen es piso) no se calcula nada mas.
+        m = (z > 0) & (adelante > 0) & (adelante <= self.distancia_max)
+        m &= (altura > self.altura_min) & (altura < self.altura_max)
         lateral = z * rr
         dist = np.hypot(adelante, lateral)
-
-        m = (z > 0) & (adelante > 0) & (dist >= self.distancia_min) & (dist <= self.distancia_max)
-        m &= (altura > self.altura_min + self.tol_m * dist) & (altura < self.altura_max)
+        m &= (dist >= self.distancia_min) & (dist <= self.distancia_max)
+        m &= altura > self.altura_min + self.tol_m * dist
         if self.ancho_corredor > 0:
             m &= np.abs(lateral) <= self.ancho_corredor / 2.0
         mascara = m.astype(np.uint8)
-
-        n, etiquetas, stats, _ = cv2.connectedComponentsWithStats(mascara, connectivity=8)
         obstaculos = []
-        for i in range(1, n):
+        if not mascara.any():
+            return {"hay_obstaculo": False, "obstaculos": obstaculos, "mascara": mascara}
+
+        celda_640 = paso * 640.0 / prof.shape[1]          # tamano de una celda en px de 640
+        min_celdas = max(2, int(round(self.area_min_640 / celda_640 ** 2)))
+        n, etiquetas, stats, _ = cv2.connectedComponentsWithStats(mascara, connectivity=8)
+        grandes = stats[:, cv2.CC_STAT_AREA] >= min_celdas
+        grandes[0] = False                                 # 0 = fondo
+        mascara = grandes[etiquetas].astype(np.uint8)      # borra el ruido de una vez
+        for i in np.nonzero(grandes)[0]:
             area = int(stats[i, cv2.CC_STAT_AREA])
-            if area < self.min_celdas:
-                mascara[etiquetas == i] = 0
-                continue
             sel = etiquetas == i
             d = dist[sel]
             d_cerca = float(np.percentile(d, 10))   # robusto a pixeles sueltos
             cerca = d <= d_cerca + 0.05
-            x, y, w, h = (int(v) * self.paso for v in stats[i, :4])
+            x, y, w, h = (int(v) * paso for v in stats[i, :4])
             obstaculos.append({
                 "distancia": d_cerca,
                 "adelante": float(np.median(adelante[sel][cerca])),
