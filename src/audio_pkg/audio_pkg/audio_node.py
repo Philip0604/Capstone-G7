@@ -23,6 +23,12 @@ class MainNode(Node):
         "REANUDAR":             b"9\n",  # se reanuda el entrenamiento (despues de pausa)
         "USUARIO_NO_DETECTADO": b"10\n", # el usuario sale sale del frame de la camara
         "TERMINO":              b"11\n", # se completa el entrenamiento
+        "MAS_TIEMPO":           b"12\n", # se aumenta tiempo de entrenamiento
+        "MENOS_TIEMPO":         b"13\n", # se disminuye tiempo de entrenamiento
+        "MAS_DIST":             b"14\n", # se aumenta distancia de entrenamiento
+        "MENOS_DIST":           b"15\n", # se disminuye distancia de entrenamiento
+        "MODO_TIEMPO":          b"16\n", # se cambia a modo tiempo
+        "MODO_DISTANCIA":       b"17\n", # se cambia a modo distancia
         # agregar mas
     }
     # UART en Raspberry Pi (GPIO 14 = TX, GPIO 15 = RX -> /dev/serial0)
@@ -125,8 +131,10 @@ class MainNode(Node):
             if self.state == "SETUP":
                 if not self.time_mode and self.setup_dist < self.MAX_TRAVEL_DIST:
                     self.setup_dist += self.DIST_CHANGE
+                    self.play_audio("MAS_DIST")
                 if self.time_mode and self.setup_time < self.MAX_TRAVEL_TIME:
                     self.setup_time += self.TIME_CHANGE
+                    self.play_audio("MAS_TIEMPO")
             # if self.state == "MOVING" and not self.time_mode:  # se indica distancia recorrida del total
             #     percent_traveled = self.total_distance / self.setup_dist
             #     if percent_traveled < 0.25:
@@ -142,8 +150,10 @@ class MainNode(Node):
             if self.state == "SETUP":
                 if not self.time_mode and self.setup_dist > 0:
                     self.setup_dist -= self.DIST_CHANGE
+                    self.play_audio("MENOS_DIST")
                 if self.time_mode and self.setup_time > 0:
                     self.setup_time -= self.TIME_CHANGE
+                    self.play_audio("MENOS_TIEMPO")
             if self.state == "MOVING":  # se indica velocidad aproximada actual
                 pass #agregar
 
@@ -152,6 +162,10 @@ class MainNode(Node):
                 self.time_mode = not self.time_mode # cambiar de modo a time o distancia
                 self.setup_dist = 0
                 self.setup_time = 0
+                if self.time_mode:
+                    self.play_audio("MODO_TIEMPO")
+                if not self.time_mode:
+                    self.play_audio("MODO DISTANCIA")
             elif self.state == "PAUSED":
                 self.state = "SETUP"   # retorna a modo setup (se reinicia)
                 self.total_distance = 0
