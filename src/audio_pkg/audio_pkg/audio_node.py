@@ -29,6 +29,12 @@ class MainNode(Node):
         "MENOS_DIST":           b"15\n", # se disminuye distancia de entrenamiento
         "MODO_TIEMPO":          b"16\n", # se cambia a modo tiempo
         "MODO_DISTANCIA":       b"17\n", # se cambia a modo distancia
+        "OBSTACULO_DETECTADO":  b"18\n",
+        "REINICIAR":            b"19\n", # se reinicia el entrenamiento actual
+        "OBSTACULO_NO_ENCONTRADO": b"20\n", # el obstaculo se movio
+        "TIEMPO_PASADO_1":      b"21\n",
+        "TIEMPO_PASADO_2":      b"22\n",
+        "TIEMPO_PASADO_3":      b"23\n",
         # agregar mas
     }
     # UART en Raspberry Pi (GPIO 14 = TX, GPIO 15 = RX -> /dev/serial0)
@@ -46,6 +52,7 @@ class MainNode(Node):
         self.setup_time = 0 # tiempo de entrenamiento en segundos
         self.time_mode = False # si se corre por cierta cantidad de tiempo (true) o distancia (false)
         self.time_passed = 0
+        self.obst_detected = False
         self.last_tick = time.monotonic()
 
         # Estado de la máquina de estados (controlada por pulsaciones del control)
@@ -63,6 +70,7 @@ class MainNode(Node):
         self.sub_distance = self.create_subscription(Float32, "/distance_traveled", self.distance_callback, 10)
         self.sub_speed = self.create_subscription(Float32, "/speed_aprox", self.speed_callback, 10)
         self.sub_user_detect = self.create_subscription(Bool, "/user_detected", self.user_detect_callback, 10)
+        self.sub_obst_detect = self.create_subscription(Bool, '/obstaculo/detectado', self.obst_detect_callback, 10)
 
         # Publicador del estado actual hacia otros nodos (motores, visión, etc.)
         self.pub_state = self.create_publisher(String, "/robot_state", 10)
@@ -93,6 +101,22 @@ class MainNode(Node):
         self.user_found = msg.data
         if not self.user_found and prev_user_found and self.state == "MOVING":
             self.play_audio("USUARIO_NO_DETECTADO")
+
+    def obst_detect_callback(self, msg):
+        prev_obst_detect = self.obst_detected
+        self.obst_detected = msg.data
+        if self.obst_detected and not prev_obst_detect and self.state == "MOVING":
+            self.play_audio("OBSTACULO_DETECTADO")
+            self.state = "PAUSED"
+            msg = String()
+            msg.data = self.state
+            self.pub_state.publish(msg)
+        elif not self.obst_detected and prev_obst_detect and self.state == "PAUSED":
+            self.play_audio("OBSTACULO_NO_ENCONTRADO")
+            self.state = "MOVING"
+            msg = String()
+            msg.data = self.state
+            self.pub_state.publish(msg)
 
     def read_esp32(self):
         """Lee caracteres individuales ('A', 'B', 'C', 'D') sin bloquear el nodo."""
@@ -135,16 +159,22 @@ class MainNode(Node):
                 if self.time_mode and self.setup_time < self.MAX_TRAVEL_TIME:
                     self.setup_time += self.TIME_CHANGE
                     self.play_audio("MAS_TIEMPO")
-            # if self.state == "MOVING" and not self.time_mode:  # se indica distancia recorrida del total
-            #     percent_traveled = self.total_distance / self.setup_dist
-            #     if percent_traveled < 0.25:
-            #         self.play_audio("DIST_RECORRIDA_1")
-            #     elif percent_traveled < 0.50:
-            #         self.play_audio("DIST_RECORRIDA_2")
-            #     elif percent_traveled < 0.75:
-            #         self.play_audio("DIST_RECORRIDA_3")
-            #     elif percent_traveled < 1.00:
-            #         self.play_audio("DIST_RECORRIDA_4")
+            if self.state == "MOVING" and not self.time_mode:  # se indica distancia recorrida del total
+                percent_traveled = self.total_distance / self.setup_dist
+                if percent_traveled < 0.25:
+                    self.play_audio("DIST_RECORRIDA_1")
+                elif percent_traveled < 0.50:
+                    self.play_audio("DIST_RECORRIDA_2")
+                elif percent_traveled < 0.75:
+                    self.play_audio("DIST_RECORRIDA_3")
+            elif self.state == "MOVING" and self.time_mode:  # se indica distancia recorrida del total
+                percent_time = self.time_passed / self.setup_time
+                if percent_time < 0.25:
+                    self.play_audio("TIEMPO_PASADO_1")
+                elif percent_time < 0.50:
+                    self.play_audio("TIEMPO_PASADO_2")
+                elif percent_time < 0.75:
+                    self.play_audio("TIEMPO_PASADO_3")
 
         elif btn == 'C':
             if self.state == "SETUP":
