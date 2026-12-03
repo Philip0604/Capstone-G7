@@ -1,6 +1,3 @@
-#include <micro_ros_arduino.h>
-#include <std_msgs/msg/string.h>
-
 // Código motores con micro-ROS, reconexión automática con el agente y control de velocidad y distancia con PID.
 #include <Sabertooth.h>
 #include <Arduino.h>
@@ -15,9 +12,13 @@
 #include <rclc/executor.h>
 #include <rmw_microros/rmw_microros.h>
 #include <geometry_msgs/msg/vector3.h>
+#include <std_msgs/msg/string.h>
 // #include <std_msgs/msg/float32.h>
 #include <std_msgs/msg/bool.h>
 // #include <std_msgs/msg/Int32.h>
+
+enum TipoPrueba { SIN_PRUEBA, PRUEBA_CMD, PRUEBA_RPM }; // se mueven estas lineas al principio para que no generen problemas
+class PID;
 
 // DRIVER MOTORES
 Sabertooth ST(128, Serial2);   // se crea "ST" que representa el sabertooth con address 128 y en serial2 (deberia ser serial1, pero parece que no xd)
@@ -165,7 +166,6 @@ float rpmBase = 0;                  // velocidad base despues de la rampa de ace
 float distUsuarioM = 0;             // distancia estimada al usuario (solo para el log)
 
 // Pruebas de calibracion (comandos 'prueba_cmd' y 'prueba_rpm' por /arduino/ajuste)
-enum TipoPrueba { SIN_PRUEBA, PRUEBA_CMD, PRUEBA_RPM };
 TipoPrueba prueba = SIN_PRUEBA;
 float valorPrueba = 0;
 unsigned long inicioPrueba = 0;

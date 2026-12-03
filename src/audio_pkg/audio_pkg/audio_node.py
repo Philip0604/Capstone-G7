@@ -127,16 +127,16 @@ class MainNode(Node):
                     self.setup_dist += self.DIST_CHANGE
                 if self.time_mode and self.setup_time < self.MAX_TRAVEL_TIME:
                     self.setup_time += self.TIME_CHANGE
-            if self.state == "MOVING" and not self.time_mode:  # se indica distancia recorrida del total
-                percent_traveled = self.total_distance / self.setup_dist
-                if percent_traveled < 0.25:
-                    self.play_audio("DIST_RECORRIDA_1")
-                elif percent_traveled < 0.50:
-                    self.play_audio("DIST_RECORRIDA_2")
-                elif percent_traveled < 0.75:
-                    self.play_audio("DIST_RECORRIDA_3")
-                elif percent_traveled < 1.00:
-                    self.play_audio("DIST_RECORRIDA_4")
+            # if self.state == "MOVING" and not self.time_mode:  # se indica distancia recorrida del total
+            #     percent_traveled = self.total_distance / self.setup_dist
+            #     if percent_traveled < 0.25:
+            #         self.play_audio("DIST_RECORRIDA_1")
+            #     elif percent_traveled < 0.50:
+            #         self.play_audio("DIST_RECORRIDA_2")
+            #     elif percent_traveled < 0.75:
+            #         self.play_audio("DIST_RECORRIDA_3")
+            #     elif percent_traveled < 1.00:
+            #         self.play_audio("DIST_RECORRIDA_4")
 
         elif btn == 'C':
             if self.state == "SETUP":
