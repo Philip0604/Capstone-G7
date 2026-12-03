@@ -73,20 +73,24 @@ class PIDMessageNode(Node):
         #     return
         if self.lat_error is None:
             self.get_logger().warn("Error lateral no recibido: no se envian ordenes al Arduino", throttle_duration_sec=2.0)
-            self.lat_error = 0.5
+            #self.lat_error = 0.5
         if self.ang_error is None:
             self.get_logger().warn("Error angular no recibido: no se envian ordenes al Arduino", throttle_duration_sec=2.0)
-            self.ang_error = 0.5
+            #self.ang_error = 0.5
         if self.distance is None:
             self.get_logger().warn("Distancia al usuario no recibida: no se envian ordenes al Arduino", throttle_duration_sec=2.0)
-            self.distance = 0.5
+            #self.distance = 0.5
         # solo se publica un vector cuando llegaron los 3 valores y cuando el robot esta en estado MOVING
         msg_vector = Vector3()
 
+        lat = self.lat_error if self.lat_error is not None else 0.0
+        ang = self.ang_error if self.ang_error is not None else 0.0
+        dist = self.distance if self.distance is not None else 0
+
         if self.robot_state == "MOVING":
-            msg_vector.x = float(self.lat_error)
-            msg_vector.y = float(self.ang_error)
-            msg_vector.z = float(self.distance)
+            msg_vector.x = float(lat)
+            msg_vector.y = float(ang)
+            msg_vector.z = float(dist)
             self.pid_pub.publish(msg_vector)
         else:
             msg_vector.x = float(0.0)
