@@ -54,6 +54,7 @@ class MainNode(Node):
         self.time_passed = 0
         self.obst_detected = False
         self.last_tick = time.monotonic()
+        self.obst_pause = False # indica si esta en pausa debido a un obstaculo o no
 
         # Estado de la máquina de estados (controlada por pulsaciones del control)
         self.state = "SETUP"  # estados: SETUP, PAUSED, MOVING
@@ -108,12 +109,14 @@ class MainNode(Node):
         if self.obst_detected and not prev_obst_detect and self.state == "MOVING":
             self.play_audio("OBSTACULO_DETECTADO")
             self.state = "PAUSED"
+            self.obst_pause = True
             msg = String()
             msg.data = self.state
             self.pub_state.publish(msg)
-        elif not self.obst_detected and prev_obst_detect and self.state == "PAUSED":
+        elif not self.obst_detected and prev_obst_detect and self.state == "PAUSED" and self.obst_pause:
             self.play_audio("OBSTACULO_NO_ENCONTRADO")
             self.state = "MOVING"
+            self.obst_pause = False
             msg = String()
             msg.data = self.state
             self.pub_state.publish(msg)
@@ -146,7 +149,7 @@ class MainNode(Node):
             elif self.state == "MOVING": # apretar A mientras se mueve detiene el robot (en pausa)
                 self.state = "PAUSED"
                 self.play_audio("PAUSA")
-            elif self.state == "PAUSED":
+            elif self.state == "PAUSED" and not self.obst_pause:
                 self.state = "MOVING"
                 self.last_tick = time.monotonic()
                 self.play_audio("REANUDAR")
@@ -168,7 +171,7 @@ class MainNode(Node):
                 elif percent_traveled < 0.75:
                     self.play_audio("DIST_RECORRIDA_3")
             elif self.state == "MOVING" and self.time_mode:  # se indica distancia recorrida del total
-                percent_time = self.time_passed / self.setup_time
+                percent_time = self.time_passed / (self.setup_time*60)
                 if percent_time < 0.25:
                     self.play_audio("TIEMPO_PASADO_1")
                 elif percent_time < 0.50:
@@ -184,8 +187,6 @@ class MainNode(Node):
                 if self.time_mode and self.setup_time > 0:
                     self.setup_time -= self.TIME_CHANGE
                     self.play_audio("MENOS_TIEMPO")
-            if self.state == "MOVING":  # se indica velocidad aproximada actual
-                pass #agregar
 
         elif btn == 'D':
             if self.state == "SETUP":
@@ -202,6 +203,7 @@ class MainNode(Node):
                 self.time_passed = 0
                 self.setup_dist = 0
                 self.setup_time = 0
+                self.obst_pause = False
                 self.play_audio("REINICIAR")
 
         self.get_logger().info(f"Botón {btn} presionado | Estado: {prev_state} -> {self.state}")
