@@ -2,7 +2,7 @@ import time
 import rclpy
 from rclpy.node import Node
 from geometry_msgs.msg import Vector3
-from std_msgs.msg import Int32, Float32, String
+from std_msgs.msg import Int32, Float32, String, Bool
 from ament_index_python.packages import get_package_share_directory
 
 
@@ -30,9 +30,10 @@ class PIDMessageNode(Node):
 
         # recibe los diferentes valores que vienen de diferentes nodos
         self.sub_distance = self.create_subscription(Int32, "/user_distance", self.user_distance_callback, 10)
+        self.sub_robot_state = self.create_subscription(String, "/robot_state", self.robot_state_callback, 10)
+        self.sub_pista = self.create_subscription(Bool, "/pista/detectada", self.pista_callback, 10)
         self.sub_lat_error = self.create_subscription(Float32, "/lateral_error", self.lat_error_callback, 10)
         self.sub_ang_error = self.create_subscription(Float32, "/angular_error", self.ang_error_callback, 10)
-        self.sub_robot_state = self.create_subscription(String, "/robot_state", self.robot_state_callback, 10)
 
         # este nodo publica las variables del pid al topico /pid_data
         self.pid_pub = self.create_publisher(Vector3,"/pid_data", 10)
@@ -72,14 +73,11 @@ class PIDMessageNode(Node):
         #     self.get_logger().warn("Distancia al usuario perdida: no se envian ordenes al Arduino", throttle_duration_sec=2.0)
         #     return
         if self.lat_error is None:
-            self.get_logger().warn("Error lateral no recibido: no se envian ordenes al Arduino", throttle_duration_sec=2.0)
-            #self.lat_error = 0.5
+            self.get_logger().warn("Error lateral no recibido", throttle_duration_sec=2.0)
         if self.ang_error is None:
-            self.get_logger().warn("Error angular no recibido: no se envian ordenes al Arduino", throttle_duration_sec=2.0)
-            #self.ang_error = 0.5
+            self.get_logger().warn("Error angular no recibido", throttle_duration_sec=2.0)
         if self.distance is None:
-            self.get_logger().warn("Distancia al usuario no recibida: no se envian ordenes al Arduino", throttle_duration_sec=2.0)
-            #self.distance = 0.5
+            self.get_logger().warn("Distancia al usuario no recibida", throttle_duration_sec=2.0)
         # solo se publica un vector cuando llegaron los 3 valores y cuando el robot esta en estado MOVING
         msg_vector = Vector3()
 

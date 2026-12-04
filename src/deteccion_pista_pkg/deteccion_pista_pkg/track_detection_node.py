@@ -20,28 +20,6 @@
 import os
 import time
 
-# Nodo de deteccion de pista.
-
-# Suscribe:
-#   /camera/color/image   (sensor_msgs/Image, bgr8)
-# Publica:
-#   /lateral_error        (std_msgs/Float32)  [-1, 1]  0 = centro entre las 2 lineas
-#   /angular_error        (std_msgs/Float32)  [-1, 1]  0 = punto de fuga al centro (robot alineado)
-#   /pista/detectada      (std_msgs/Bool)     True si se encontro un par valido
-#   Los errores SOLO se publican cuando hay un par valido. Asi pid_message_node
-#   deja de mandar ordenes y el Arduino detiene el robot por timeout si se pierde la pista.
-
-# Signos (ver deteccion.py): error > 0 => el robot debe girar a la izquierda.
-
-# Parametros ROS (ros2 run ... --ros-args -p mostrar_ventana:=false):
-#   topico_color        (str)   '/camera/color/image'
-#   mostrar_ventana     (bool)  True   ventana con las lineas detectadas
-#   vista_cada_n        (int)   2      refresca la ventana cada N frames (ahorra CPU)
-#   filtro_alfa         (float) 0.5    filtro exponencial de los errores (1.0 = sin filtro)
-
-import os
-import time
-
 import cv2
 import numpy as np
 import rclpy
@@ -60,7 +38,7 @@ class LaneDetectionNode(Node):
         super().__init__("track_detection_node")
 
         self.declare_parameter("topico_color", "/camera/color/image")
-        self.declare_parameter("mostrar_ventana", True)
+        self.declare_parameter("mostrar_ventana", False)
         self.declare_parameter("vista_cada_n", 2)
         self.declare_parameter("filtro_alfa", 0.5)
 
