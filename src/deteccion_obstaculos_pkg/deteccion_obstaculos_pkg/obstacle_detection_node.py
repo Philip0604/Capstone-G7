@@ -67,7 +67,7 @@ class ObstacleDetectionNode(Node):
         # Intrinsecos por defecto (si no llega camera_info), para 640 px de ancho
         dp('fx_640', Intrinsecos.FX_640)
         dp('fy_640', Intrinsecos.FY_640)
-        dp('publicar_mascara', True)  # publica /obstaculo/mascara (mono8) para debug
+        dp('publicar_mascara', False)  # publica /obstaculo/mascara (mono8) para debug
 
         g = lambda n: self.get_parameter(n).value  # noqa: E731
         self.ruta_cal = os.path.expanduser(str(g('ruta_calibracion')))

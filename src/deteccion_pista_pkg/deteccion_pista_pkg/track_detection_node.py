@@ -38,7 +38,7 @@ class LaneDetectionNode(Node):
         super().__init__("track_detection_node")
 
         self.declare_parameter("topico_color", "/camera/color/image")
-        self.declare_parameter("mostrar_ventana", True)
+        self.declare_parameter("mostrar_ventana", False)
         self.declare_parameter("vista_cada_n", 2)
         self.declare_parameter("filtro_alfa", 0.5)
 
