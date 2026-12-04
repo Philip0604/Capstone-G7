@@ -61,7 +61,7 @@ class ObstacleDetectionNode(Node):
         dp('altura_camara_m', 0.25)
         dp('inclinacion_deg', 0.0)          # > 0: camara mirando hacia abajo
         dp('ruta_calibracion', '~/.ros/calibracion_obstaculos.json')
-        dp('calibrar_al_iniciar', False)
+        dp('calibrar_al_iniciar', True)  # si hay calibracion guardada, se ignora
         dp('frames_calibracion', 15)
         dp('tolerancia_altura_m', 0.15)     # 0 = no validar contra altura_camara_m
         # Intrinsecos por defecto (si no llega camera_info), para 640 px de ancho
