@@ -47,7 +47,7 @@ class ObstacleDetectionNode(Node):
         dp = self.declare_parameter
         dp('frecuencia_max', 10.0)          # Hz (0 = procesar todos los frames)
         # Deteccion
-        dp('distancia_max_m', 3.0)
+        dp('distancia_max_m', 2.5)
         dp('distancia_min_m', 0.3)          # la D435 no mide bien mas cerca
         dp('altura_min_m', 0.10)            # mas bajo que esto se considera piso
         dp('altura_max_m', 1.8)             # mas alto: ramas, techos (no chocan)
@@ -61,7 +61,7 @@ class ObstacleDetectionNode(Node):
         dp('altura_camara_m', 0.25)
         dp('inclinacion_deg', 0.0)          # > 0: camara mirando hacia abajo
         dp('ruta_calibracion', '~/.ros/calibracion_obstaculos.json')
-        dp('calibrar_al_iniciar', True)  # si hay calibracion guardada, se ignora
+        dp('calibrar_al_iniciar', False)  # si hay calibracion guardada, se ignora
         dp('frames_calibracion', 15)
         dp('tolerancia_altura_m', 0.15)     # 0 = no validar contra altura_camara_m
         # Intrinsecos por defecto (si no llega camera_info), para 640 px de ancho
