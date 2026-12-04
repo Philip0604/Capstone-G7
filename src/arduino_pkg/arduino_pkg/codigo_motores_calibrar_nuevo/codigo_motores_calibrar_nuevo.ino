@@ -592,9 +592,9 @@ void publicarEstado(unsigned long ahora) {
     int n = snprintf(buffer_estado, sizeof(buffer_estado),
         // "%s | t=%lu pid_data hace %ldms lat=%d ang=%d cara=%dpx (%dcm) | usuario=%d (hace %ldms) | "
         "base=%d objL=%d objR=%d rpmL=%d rpmR=%d cmdL=%d cmdR=%d",
-        motivo, ahora, hacePid,
-        (int)(errorLateral * 100), (int)(errorAngular * 100), distancia, (int)(distUsuarioM * 100),
-        (int)usuarioDetectado, haceCara,
+        // motivo, ahora, hacePid,
+        // (int)(errorLateral * 100), (int)(errorAngular * 100), distancia, (int)(distUsuarioM * 100),
+        // (int)usuarioDetectado, haceCara,
         detenido ? 0 : (int)logBase, detenido ? 0 : (int)logObjL, detenido ? 0 : (int)logObjR,
         detenido ? 0 : (int)logRpmL, detenido ? 0 : (int)logRpmR,
         detenido ? 0 : logVelL, detenido ? 0 : logVelR);
