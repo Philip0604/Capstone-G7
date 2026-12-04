@@ -47,7 +47,7 @@ class ObstacleDetectionNode(Node):
         dp = self.declare_parameter
         dp('frecuencia_max', 10.0)          # Hz (0 = procesar todos los frames)
         # Deteccion
-        dp('distancia_max_m', 6.0)
+        dp('distancia_max_m', 3.0)
         dp('distancia_min_m', 0.3)          # la D435 no mide bien mas cerca
         dp('altura_min_m', 0.10)            # mas bajo que esto se considera piso
         dp('altura_max_m', 1.8)             # mas alto: ramas, techos (no chocan)
