@@ -108,15 +108,15 @@ class MainNode(Node):
         self.obst_detected = msg.data
         if self.obst_detected and not prev_obst_detect and self.state == "MOVING":
             self.play_audio("OBSTACULO_DETECTADO")
-            self.state = "PAUSED"
             self.obst_pause = True
+            self.state = "PAUSED"
             msg = String()
             msg.data = self.state
             self.pub_state.publish(msg)
         elif not self.obst_detected and prev_obst_detect and self.state == "PAUSED" and self.obst_pause:
             self.play_audio("OBSTACULO_NO_ENCONTRADO")
-            self.state = "MOVING"
             self.obst_pause = False
+            self.state = "MOVING"
             msg = String()
             msg.data = self.state
             self.pub_state.publish(msg)
