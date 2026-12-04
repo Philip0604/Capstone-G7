@@ -15,8 +15,8 @@
 #      completa el par con una linea dudosa).
 #   6. Las dos rectas se devuelven a la imagen original y se calculan:
 #        - error lateral: 0 cuando el robot esta al centro entre las 2 lineas.
-#        - error angular: 0 cuando el punto de fuga (cruce de las 2 lineas) esta
-#          en el centro de la imagen, es decir, el robot apunta a lo largo de la pista.
+#        - error angular: 0 cuando ambas lineas tienen la misma pendiente,
+#          una "/" y la otra "\\" (simetricas).
 
 # Convencion de signos (coincide con codigo_motores.ino, donde
 # correccion > 0 => rueda derecha mas rapida => el robot gira a la izquierda):
@@ -39,9 +39,6 @@ class DetectorPista:
         self.escala = p.ANCHO_PROCESO / float(ancho_entrada)
         self.w = int(p.ANCHO_PROCESO)
         self.h = int(round(alto_entrada * self.escala))
-
-        # Distancia focal (px, a la escala de proceso) para pasar el punto de fuga a angulo
-        self.fx = (self.w / 2.0) / np.tan(np.radians(p.FOV_HORIZONTAL_GRADOS / 2.0))
 
         # Region de interes: solo desde Y_SUPERIOR hacia abajo (suelo)
         self.y0 = int(self.h * p.Y_SUPERIOR)
@@ -270,21 +267,12 @@ class DetectorPista:
         # Error lateral (0 = centro entre las dos lineas), normalizado: +-1 = sobre una linea
         err_lat = (x_robot - x_centro) / semiancho
 
-        # Error angular con el PUNTO DE FUGA (cruce de las dos lineas).
-        # Las lineas de la pista son paralelas en el suelo, asi que en la imagen se
-        # cruzan en el punto de fuga, cuya posicion horizontal depende SOLO del rumbo
-        # del robot (no de si esta corrido a un lado). Si el robot apunta a la derecha
-        # de la pista, la pista "se va" hacia la izquierda: x_fuga < centro -> error > 0.
-        # (Antes se usaba atan(a_izq) + atan(a_der), que tambien cambia con el error
-        # lateral y con signo contrario: ambos errores se contradecian.)
-        da = izq_o["a"] - der_o["a"]
-        if da >= -1e-6:
-            return None  # las lineas no convergen hacia adelante: par no valido
-        y_fuga = (der_o["b"] - izq_o["b"]) / da
-        if y_fuga >= y_ref:
-            return None  # se cruzan debajo de la referencia: par no valido
-        x_fuga = izq_o["a"] * y_fuga + izq_o["b"]
-        err_ang_rad = np.arctan((x_robot - x_fuga) / self.fx)
+        # Error angular (0 = misma pendiente, una "/" y la otra "\")
+        # Con x = a*y + b (y hacia abajo): "/" tiene a < 0 y "\" tiene a > 0.
+        # Si son simetricas, atan(a_izq) + atan(a_der) = 0.
+        ang_izq = np.arctan(izq_o["a"])
+        ang_der = np.arctan(der_o["a"])
+        err_ang_rad = 0.5 * (ang_izq + ang_der)
 
         return {
             "error_lateral": float(np.clip(err_lat, -1.0, 1.0)),
@@ -292,7 +280,6 @@ class DetectorPista:
             "error_angular_rad": float(err_ang_rad),
             "error_angular": float(np.clip(err_ang_rad / np.radians(p.ANGULO_MAX_GRADOS), -1.0, 1.0)),
             "x_izq": float(x_izq), "x_der": float(x_der), "x_centro": float(x_centro),
-            "x_fuga": float(x_fuga), "y_fuga": float(y_fuga),
         }
 
     # Funcion principal
