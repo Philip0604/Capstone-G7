@@ -52,7 +52,7 @@ class ObstacleDetectionNode(Node):
         dp('altura_min_m', 0.10)            # mas bajo que esto se considera piso
         dp('altura_max_m', 1.8)             # mas alto: ramas, techos (no chocan)
         dp('tolerancia_por_metro', 0.02)    # +2 cm de altura_min por cada metro
-        dp('ancho_corredor_m', 0.0)         # 0 = todo el campo de vision
+        dp('ancho_corredor_m', 1.2)         # 0 = todo el campo de vision
         dp('paso_640', 4)                   # 1 de cada N px (N en una imagen de 640 de ancho)
         dp('area_min_640', 128.0)           # px (a 640 de ancho): menos que esto es ruido
         dp('frames_confirmar', 2)           # frames seguidos para declarar obstaculo
