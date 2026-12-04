@@ -16,6 +16,7 @@ __pycache__/
 # Videos generados y archivos de video
 videos/output/
 videos/input/
+videos
 Opciones/
 Extra/
 *.mp4

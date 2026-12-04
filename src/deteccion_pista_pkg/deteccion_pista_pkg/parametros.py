@@ -6,41 +6,28 @@ ANCHO_PROCESO = 320
 
 # --- Region de interes y vista cenital --------------------------------------
 # Fraccion de la altura desde donde empieza el suelo que se analiza.
-# Y_SUPERIOR = 0.40
-# # Trapecio (fracciones del ancho) que se lleva a un rectangulo en vista cenital.
-# TRAPECIO_SUP_IZQ = 0.25
-# TRAPECIO_SUP_DER = 0.75
-# TRAPECIO_INF_IZQ = 0.00
-# TRAPECIO_INF_DER = 1.00
-# # Altura (fraccion) donde se mide la posicion de las lineas para el error lateral.
-# Y_REFERENCIA = 0.90
-
-Y_SUPERIOR = 0.62          # floor starts ~0.55; horizon is at 0.51
-TRAPECIO_SUP_IZQ = 0.387   # trapezoid that converges at the horizon (y = 0.51),
-TRAPECIO_SUP_DER = 0.613   # centred on the camera
+Y_SUPERIOR = 0.40
+# Trapecio (fracciones del ancho) que se lleva a un rectangulo en vista cenital.
+TRAPECIO_SUP_IZQ = 0.25
+TRAPECIO_SUP_DER = 0.75
 TRAPECIO_INF_IZQ = 0.00
 TRAPECIO_INF_DER = 1.00
-Y_REFERENCIA = 0.75
+# Altura (fraccion) donde se mide la posicion de las lineas para el error lateral.
+Y_REFERENCIA = 0.90
 
 # --- Mascara de lineas blancas ----------------------------------------------
-# TAM_FONDO = 31          # tamano (px, impar) de la ventana para estimar el brillo del asfalto
-# CONTRASTE_MIN = 18      # cuanto mas clara que su entorno debe ser la linea
-# BRILLO_MIN = 120        # brillo (V de HSV) minimo absoluto
-# SATURACION_MAX = 70     # las lineas blancas son poco saturadas (descarta pasto seco)
-# # Vegetacion: el pasto con sol tiene brillos poco saturados que pasan como "blanco".
-# # Se borran los pixeles de la mascara rodeados de pasto (verde o seco).
+TAM_FONDO = 31          # tamano (px, impar) de la ventana para estimar el brillo del asfalto
+CONTRASTE_MIN = 18      # cuanto mas clara que su entorno debe ser la linea
+BRILLO_MIN = 120        # brillo (V de HSV) minimo absoluto
+SATURACION_MAX = 70     # las lineas blancas son poco saturadas (descarta pasto seco)
+# Vegetacion: el pasto con sol tiene brillos poco saturados que pasan como "blanco".
+# Se borran los pixeles de la mascara rodeados de pasto (verde o seco).
 VEG_TONO_VERDE = (25, 95)     # H de OpenCV (0-180)
 VEG_SAT_VERDE = 35
 VEG_TONO_SECO = (8, 25)       # pasto seco amarillo/naranjo
 VEG_SAT_SECO = 70
 VEG_VENTANA = 21              # px (impar) del entorno que se revisa
-# VEG_FRACCION_MAX = 0.25       # si mas de esta fraccion del entorno es pasto, el pixel se borra
-
-TAM_FONDO = 41
-CONTRASTE_MIN = 40
-BRILLO_MIN = 194
-SATURACION_MAX = 20
-VEG_FRACCION_MAX = 1.0
+VEG_FRACCION_MAX = 0.25       # si mas de esta fraccion del entorno es pasto, el pixel se borra
 
 # --- Busqueda de lineas -------------------------------------------------------
 HOUGH_UMBRAL = 15            # votos minimos de Hough
@@ -70,9 +57,7 @@ CONTRASTE_MIN_LINEA = 6.0
 RELLENO_SOLIDO = 0.85
 
 # --- Seleccion del par --------------------------------------------------------
-# ANCHO_PISTA_MIN = 0.15        # fraccion del ancho (vista cenital)
-# ANCHO_PISTA_MAX = 0.95
-ANCHO_PISTA_MIN = 0.45
+ANCHO_PISTA_MIN = 0.15        # fraccion del ancho (vista cenital)
 ANCHO_PISTA_MAX = 0.95
 MAX_DIF_ANGULO_PAR = 35.0     # grados: las dos lineas deben ser casi paralelas en vista cenital
 
