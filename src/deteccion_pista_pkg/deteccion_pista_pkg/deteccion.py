@@ -17,6 +17,13 @@
 #        - error lateral: 0 cuando el robot esta al centro entre las 2 lineas.
 #        - error angular: 0 cuando ambas lineas tienen la misma pendiente,
 #          una "/" y la otra "\\" (simetricas).
+#   7. HORIZONTE AUTOMATICO: la vista cenital (trapecio) depende de cuanto este
+#      inclinada la camara. En vez de fijarla a mano, se busca el punto donde se
+#      cruzan las lineas de la pista (punto de fuga = altura del horizonte) y el
+#      trapecio se arma solo para que converja ahi. Asi funciona con la camara
+#      inclinada hacia abajo (horizonte fuera de la imagen) o derecha (horizonte
+#      a media imagen). Al partir se usa el horizonte que implica el trapecio de
+#      parametros.py, y se ajusta en los primeros segundos.
 
 # Convencion de signos (coincide con codigo_motores.ino, donde
 # correccion > 0 => rueda derecha mas rapida => el robot gira a la izquierda):
@@ -29,6 +36,30 @@ import numpy as np
 
 from deteccion_pista_pkg import parametros as p
 
+# --- Horizonte automatico (se pueden sobreescribir agregandolos a parametros.py) ---
+# True: el horizonte se estima solo con las lineas vistas. False: se usa fijo.
+HORIZONTE_AUTO = getattr(p, "HORIZONTE_AUTO", True)
+# Horizonte inicial (fraccion del alto, 0 = borde superior, puede ser negativo si
+# queda sobre la imagen). None = el que implica el trapecio de parametros.py.
+HORIZONTE_INICIAL = getattr(p, "HORIZONTE_INICIAL", None)
+# Ancho del borde superior del trapecio / ancho del inferior. Define hasta donde se
+# mira: cerca del horizonte la vista cenital se estira demasiado y solo agrega ruido.
+# El trapecio original (0.25-0.75 arriba, 0-1 abajo) tenia 0.5; con 0.4 se mira un poco
+# mas lejos y detecta mas en los videos y en la foto. Mas chico = mas lejos (mas ruido).
+RELACION_TRAPECIO = getattr(p, "RELACION_TRAPECIO", 0.4)
+# Limites del horizonte (fraccion del alto): mas arriba que MIN la camara mira casi
+# al suelo; mas abajo que MAX no quedaria suelo para analizar.
+HORIZONTE_MIN = getattr(p, "HORIZONTE_MIN", -1.5)
+HORIZONTE_MAX = getattr(p, "HORIZONTE_MAX", 0.65)
+# Para buscar el punto de fuga se usa la mascara desde esta altura (fraccion)...
+FUGA_Y_BUSQUEDA = getattr(p, "FUGA_Y_BUSQUEDA", 0.25)
+# ...y solo segmentos que bajan hasta esta altura (las lineas de la pista llegan
+# cerca del borde inferior; luces o barandas lejanas no).
+FUGA_Y_INFERIOR = getattr(p, "FUGA_Y_INFERIOR", 0.55)
+# Rapidez del ajuste: los primeros frames se promedian; despues cada estimacion
+# nueva pesa FUGA_ALFA_MIN (lento, para que una curva no lo mueva).
+FUGA_ALFA_MIN = getattr(p, "FUGA_ALFA_MIN", 0.02)
+
 
 class DetectorPista:
     def __init__(self, ancho_entrada, alto_entrada):
@@ -40,25 +71,13 @@ class DetectorPista:
         self.w = int(p.ANCHO_PROCESO)
         self.h = int(round(alto_entrada * self.escala))
 
-        # Region de interes: solo desde Y_SUPERIOR hacia abajo (suelo)
-        self.y0 = int(self.h * p.Y_SUPERIOR)
-
-        # Homografia (se calcula UNA vez, no en cada frame)
-        w, h = self.w, self.h
-        pista = np.float32([
-            [w * p.TRAPECIO_SUP_IZQ, h * p.Y_SUPERIOR],
-            [w * p.TRAPECIO_SUP_DER, h * p.Y_SUPERIOR],
-            [w * p.TRAPECIO_INF_DER, h],
-            [w * p.TRAPECIO_INF_IZQ, h],
-        ])
-        cenital = np.float32([[w * 0.20, 0], [w * 0.80, 0], [w * 0.80, h], [w * 0.20, h]])
-        self.M = cv2.getPerspectiveTransform(pista, cenital)
-        self.M_inv = cv2.getPerspectiveTransform(cenital, pista)
-        # Zona de la vista cenital que la camara realmente ve (fuera de ella no hay datos:
-        # no cuenta como "falta pintura" al validar una linea).
-        roi = np.zeros((h, w), np.uint8)
-        roi[int(h * p.Y_SUPERIOR):, :] = 255
-        self.visible = cv2.warpPerspective(roi, self.M, (w, h), flags=cv2.INTER_NEAREST) > 0
+        # Horizonte inicial y geometria (region de interes + homografia)
+        if HORIZONTE_INICIAL is not None:
+            horizonte = float(HORIZONTE_INICIAL)
+        else:
+            horizonte = horizonte_del_trapecio()
+        self.n_fuga = 0            # estimaciones del horizonte acumuladas
+        self.configurar_geometria(horizonte * self.h)
 
         # Kernels precalculados
         self.k_fondo = (p.TAM_FONDO, p.TAM_FONDO)
@@ -70,9 +89,121 @@ class DetectorPista:
         self.x_der_prev = None
         self.descartadas = 0
 
+    # 0. Geometria: region de interes y vista cenital a partir del horizonte
+    def configurar_geometria(self, horizonte_px):
+        """
+        Arma el trapecio -> rectangulo (vista cenital) para un horizonte dado (px,
+        escala de proceso; negativo = sobre la imagen). Los lados del trapecio
+        convergen en el horizonte, justo al frente de la camara: asi las lineas de
+        una pista recta quedan paralelas en la vista cenital.
+        """
+        w, h = self.w, self.h
+        hor = float(np.clip(horizonte_px, HORIZONTE_MIN * h, HORIZONTE_MAX * h))
+        self.horizonte = hor
+
+        if not HORIZONTE_AUTO and HORIZONTE_INICIAL is None:
+            # Modo manual: exactamente el trapecio de parametros.py (comportamiento antiguo)
+            y_top = h * p.Y_SUPERIOR
+            pista = np.float32([
+                [w * p.TRAPECIO_SUP_IZQ, y_top],
+                [w * p.TRAPECIO_SUP_DER, y_top],
+                [w * p.TRAPECIO_INF_DER, h],
+                [w * p.TRAPECIO_INF_IZQ, h],
+            ])
+        else:
+            # Borde superior: donde el trapecio mide RELACION_TRAPECIO del ancho de abajo
+            # (o Y_SUPERIOR, lo que este mas abajo)
+            y_top = min(max(h * p.Y_SUPERIOR, hor + RELACION_TRAPECIO * (h - hor)), 0.85 * h)
+            xi, xd = w * p.TRAPECIO_INF_IZQ, w * p.TRAPECIO_INF_DER
+            xc = 0.5 * (xi + xd)                      # "al frente" de la camara
+            k = (y_top - hor) / (h - hor)             # cuanto se angosta el trapecio arriba
+            pista = np.float32([
+                [xc + (xi - xc) * k, y_top],
+                [xc + (xd - xc) * k, y_top],
+                [xd, h],
+                [xi, h],
+            ])
+
+        # Region de interes: solo desde y_top hacia abajo (suelo)
+        self.y0 = int(y_top)
+        cenital = np.float32([[w * 0.20, 0], [w * 0.80, 0], [w * 0.80, h], [w * 0.20, h]])
+        self.M = cv2.getPerspectiveTransform(pista, cenital)
+        self.M_inv = cv2.getPerspectiveTransform(cenital, pista)
+        # Zona de la vista cenital que la camara realmente ve (fuera de ella no hay datos:
+        # no cuenta como "falta pintura" al validar una linea).
+        roi = np.zeros((h, w), np.uint8)
+        roi[self.y0:, :] = 255
+        self.visible = cv2.warpPerspective(roi, self.M, (w, h), flags=cv2.INTER_NEAREST) > 0
+
+    # 7. Estimacion del horizonte (punto de fuga de las lineas de la pista)
+    def fuga_por_hough(self, mascara):
+        """
+        Altura (px) del punto de fuga estimada con segmentos de la mascara en la
+        imagen ORIGINAL (sin vista cenital, asi no depende de que el horizonte
+        actual este bien). Cruza los segmentos "/" con los "\\" y toma la mediana
+        ponderada por largo. None si no hay segmentos de ambos lados.
+        """
+        h, w = self.h, self.w
+        segs = cv2.HoughLinesP(mascara, 1, np.pi / 180, threshold=p.HOUGH_UMBRAL,
+                               minLineLength=int(h * 0.08), maxLineGap=int(h * 0.05))
+        if segs is None:
+            return None
+        x1, y1, x2, y2 = segs.reshape(-1, 4).astype(np.float64).T
+        dy = y2 - y1
+        largo = np.hypot(x2 - x1, dy)
+        # ni casi horizontales (barandas, juntas de baldosas de frente) ni muy cortos,
+        # y que bajen hasta la parte inferior de la imagen (las lineas de la pista lo hacen)
+        ok = (np.abs(dy) >= np.sin(np.radians(20)) * largo) & \
+             (np.maximum(y1, y2) >= FUGA_Y_INFERIOR * h)
+        if ok.sum() < 2:
+            return None
+        x1, y1, dy, largo = x1[ok], y1[ok], dy[ok], largo[ok]
+        y_sup = np.minimum(y1, y1 + dy)
+        a = (x2[ok] - x1) / dy                      # x = a*y + b
+        b = x1 - a * y1
+        izq = np.nonzero(a < -0.05)[0]              # "/" (linea izquierda)
+        der = np.nonzero(a > 0.05)[0]               # "\" (linea derecha)
+        if len(izq) == 0 or len(der) == 0:
+            return None
+        izq = izq[np.argsort(-largo[izq])][:5]
+        der = der[np.argsort(-largo[der])][:5]
+        ys, pesos = [], []
+        for i in izq:
+            for d in der:
+                yf = (b[d] - b[i]) / (a[i] - a[d])
+                xf = a[i] * yf + b[i]
+                # el cruce tiene que estar ARRIBA de ambos segmentos y mas o menos al frente
+                if yf < min(y_sup[i], y_sup[d]) and -w < xf < 2 * w:
+                    ys.append(yf)
+                    pesos.append(largo[i] * largo[d])
+        if not ys:
+            return None
+        ys, pesos = np.array(ys), np.array(pesos)
+        orden = np.argsort(ys)
+        acum = np.cumsum(pesos[orden])
+        return float(ys[orden][np.searchsorted(acum, 0.5 * acum[-1])])
+
+    def actualizar_horizonte(self, y_fuga):
+        """Promedia la nueva estimacion con las anteriores y rehace la geometria si cambio."""
+        h = self.h
+        if y_fuga is None or not (HORIZONTE_MIN * h <= y_fuga <= HORIZONTE_MAX * h):
+            return
+        self.n_fuga += 1
+        alfa = max(FUGA_ALFA_MIN, 1.0 / self.n_fuga)  # al inicio promedio, despues lento
+        nuevo = (1 - alfa) * self.horizonte + alfa * y_fuga
+        if abs(nuevo - self.horizonte) > 0.002 * h:
+            self.configurar_geometria(nuevo)
+        else:
+            self.horizonte = nuevo
+
     # 1-2. Mascara de lineas blancas
-    def mascara_blanco(self, pequena):
-        roi = pequena[self.y0:, :]
+    def mascara_blanco(self, pequena, y_desde=None):
+        """
+        Mascara de pixeles de linea desde la fila 'y_desde' (por defecto y0, la
+        region de interes). Se puede pedir desde mas arriba para buscar el horizonte.
+        """
+        y_desde = self.y0 if y_desde is None else int(y_desde)
+        roi = pequena[y_desde:, :]
         hsv = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)
         s = hsv[:, :, 1]
         v = hsv[:, :, 2]
@@ -81,13 +212,15 @@ class DetectorPista:
         fondo = cv2.blur(v, self.k_fondo)
         contraste = cv2.subtract(v, fondo)
 
-        m = (contraste > p.CONTRASTE_MIN) & (v > p.BRILLO_MIN) & (s < p.SATURACION_MAX) & (v < 241) & (s > 9)
+        # (No se pone un limite de V maximo ni de S minimo: el blanco con sol satura
+        # en V = 255 y la cinta/pintura blanca tiene S entre 1 y 15.)
+        m = (contraste > p.CONTRASTE_MIN) & (v > p.BRILLO_MIN) & (s < p.SATURACION_MAX)
         m &= ~self.mascara_vegetacion(hsv)
         m = m.astype(np.uint8) * 255
         m = cv2.morphologyEx(m, cv2.MORPH_OPEN, self.k_open)
 
         completa = np.zeros((self.h, self.w), np.uint8)
-        completa[self.y0:, :] = m
+        completa[y_desde:, :] = m
         return completa
 
     def mascara_vegetacion(self, hsv):
@@ -251,7 +384,7 @@ class DetectorPista:
         dy = y2 - y1 if abs(y2 - y1) > 1e-6 else 1e-6
         a = (x2 - x1) / dy
         b = x1 - a * y1
-        return {"a": float(a), "b": float(b), "y_min": float(h * p.Y_SUPERIOR)}
+        return {"a": float(a), "b": float(b), "y_min": float(self.y0)}
 
     def calcular_errores(self, izq_o, der_o):
         """izq_o / der_o: rectas x = a*y + b en la imagen ORIGINAL."""
@@ -285,7 +418,15 @@ class DetectorPista:
     # Funcion principal
     def procesar(self, frame_bgr, dibujar=True):
         pequena = cv2.resize(frame_bgr, (self.w, self.h), interpolation=cv2.INTER_AREA)
-        mascara = self.mascara_blanco(pequena)
+        if HORIZONTE_AUTO:
+            # mascara desde mas arriba (para buscar el horizonte); la deteccion usa
+            # solo la parte desde y0
+            y_busq = min(self.y0, int(self.h * FUGA_Y_BUSQUEDA))
+            mascara_amplia = self.mascara_blanco(pequena, y_busq)
+            mascara = mascara_amplia.copy()
+            mascara[:self.y0, :] = 0
+        else:
+            mascara = self.mascara_blanco(pequena)
         cenital = cv2.warpPerspective(mascara, self.M, (self.w, self.h), flags=cv2.INTER_NEAREST)
 
         lineas = self.buscar_lineas(cenital)
@@ -306,6 +447,19 @@ class DetectorPista:
         if not resultado["hay_pareja"]:
             self.x_izq_prev = self.x_der_prev = None
 
+        if HORIZONTE_AUTO:
+            # Punto de fuga: con el par encontrado si lo hay (mas confiable), si no
+            # con todos los segmentos de la mascara. Se ajusta para el proximo frame.
+            y_fuga = None
+            if resultado["hay_pareja"]:
+                da = izq_o["a"] - der_o["a"]
+                if da < -1e-3:
+                    y_fuga = (der_o["b"] - izq_o["b"]) / da
+            if y_fuga is None:
+                y_fuga = self.fuga_por_hough(mascara_amplia)
+            self.actualizar_horizonte(y_fuga)
+        resultado["horizonte"] = float(self.horizonte / self.h)   # fraccion del alto
+
         salida = None
         if dibujar:
             salida = self.dibujar(pequena, mascara, resultado, izq_o, der_o)
@@ -317,6 +471,10 @@ class DetectorPista:
         out[mascara > 0] = (255, 0, 255)  # pixeles detectados como linea
         h, w = self.h, self.w
         cv2.line(out, (w // 2, self.y0), (w // 2, h), (255, 0, 0), 1)
+        # horizonte estimado (amarillo, si cae dentro de la imagen) e inicio de la zona analizada (gris)
+        if 0 <= self.horizonte < h:
+            cv2.line(out, (0, int(self.horizonte)), (w - 1, int(self.horizonte)), (0, 255, 255), 1)
+        cv2.line(out, (0, self.y0), (w - 1, self.y0), (128, 128, 128), 1)
         if res["hay_pareja"]:
             for lin, color in ((izq_o, (0, 255, 0)), (der_o, (0, 255, 255))):
                 y1, y2 = int(lin["y_min"]), h - 1
@@ -330,6 +488,21 @@ class DetectorPista:
             cv2.putText(out, f"sin par ({res['lineas_detectadas']} lineas)", (5, 15),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 0, 255), 1)
         return out
+
+def horizonte_del_trapecio():
+    """
+    Horizonte (fraccion del alto) donde se cruzan los lados del trapecio de
+    parametros.py. Con los valores originales (0.25/0.75 en y=0.40, 0/1 abajo) da
+    -0.20: horizonte sobre la imagen, camara inclinada hacia abajo.
+    """
+    ys = p.Y_SUPERIOR
+    abajo = p.TRAPECIO_INF_DER - p.TRAPECIO_INF_IZQ
+    arriba = p.TRAPECIO_SUP_DER - p.TRAPECIO_SUP_IZQ
+    if arriba >= abajo - 1e-6:                # lados paralelos o abriendose: sin cruce
+        return HORIZONTE_MIN
+    t = abajo / (abajo - arriba)              # cuantas "alturas de trapecio" hasta el cruce
+    return float(np.clip(1.0 - t * (1.0 - ys), HORIZONTE_MIN, HORIZONTE_MAX))
+
 
 # Funciones de recuperacion (del codigo original, aun no se usan en el nodo)
 def evaluar_recuperacion(lineas, frame_original):
