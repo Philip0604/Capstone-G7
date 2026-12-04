@@ -79,7 +79,7 @@ class CameraNode(Node):
         color_msg = cv2_to_imgmsg(color_image, encoding="bgr8")
         color_msg.header.stamp = stamp
         color_msg.header.frame_id = "camera_color_optical_frame"
-        self.color_publisher.publish(color_msg)
+        # self.color_publisher.publish(color_msg)
 
         # Profundidad solo si esta activada y alguien la esta escuchando
         if self.depth_publisher is not None and self.depth_publisher.get_subscription_count() > 0:
