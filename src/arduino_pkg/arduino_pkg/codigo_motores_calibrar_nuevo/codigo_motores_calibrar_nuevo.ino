@@ -595,9 +595,15 @@ void publicarEstado(unsigned long ahora) {
         // motivo, ahora, hacePid,
         // (int)(errorLateral * 100), (int)(errorAngular * 100), distancia, (int)(distUsuarioM * 100),
         // (int)usuarioDetectado, haceCara,
+<<<<<<< HEAD
         (int)logBase, (int)logObjL, (int)logObjR,
         (int)logRpmL, (int)logRpmR,
         logVelL, logVelR);
+=======
+        detenido ? 0 : (int)logBase, detenido ? 0 : (int)logObjL, detenido ? 0 : (int)logObjR,
+        detenido ? 0 : (int)logRpmL, detenido ? 0 : (int)logRpmR,
+        detenido ? 0 : logVelL, detenido ? 0 : logVelR);
+>>>>>>> b95a5dc4863cbd211279c5bdbcbc6cc9d18b9415
     if (n < 0) return;
     if (n >= (int)sizeof(buffer_estado)) n = sizeof(buffer_estado) - 1;
     msg_estado.data.size = n;

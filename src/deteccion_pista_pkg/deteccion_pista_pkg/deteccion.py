@@ -44,9 +44,9 @@ HORIZONTE_AUTO = getattr(p, "HORIZONTE_AUTO", True)
 HORIZONTE_INICIAL = getattr(p, "HORIZONTE_INICIAL", None)
 # Ancho del borde superior del trapecio / ancho del inferior. Define hasta donde se
 # mira: cerca del horizonte la vista cenital se estira demasiado y solo agrega ruido.
-# El trapecio original (0.25-0.75 arriba, 0-1 abajo) tenia 0.5; con 0.4 se mira un poco
-# mas lejos y detecta mas en los videos y en la foto. Mas chico = mas lejos (mas ruido).
-RELACION_TRAPECIO = getattr(p, "RELACION_TRAPECIO", 0.4)
+# 0.5 es lo que tenia el trapecio original (0.25-0.75 arriba, 0-1 abajo), con el que
+# se calibro la validacion de lineas. Mas chico = se mira mas lejos (mas ruido).
+RELACION_TRAPECIO = getattr(p, "RELACION_TRAPECIO", 0.5)
 # Limites del horizonte (fraccion del alto): mas arriba que MIN la camara mira casi
 # al suelo; mas abajo que MAX no quedaria suelo para analizar.
 HORIZONTE_MIN = getattr(p, "HORIZONTE_MIN", -1.5)
@@ -393,7 +393,7 @@ class DetectorPista:
         x_der = der_o["a"] * y_ref + der_o["b"]
         if x_der <= x_izq:
             return None
-        x_centro = 0.5 * (x_izq + x_der)
+        x_centro = 0.5 * (x_izq + x_der) + 0.2 * self.w
         semiancho = 0.5 * (x_der - x_izq)
         x_robot = self.w / 2.0
 
