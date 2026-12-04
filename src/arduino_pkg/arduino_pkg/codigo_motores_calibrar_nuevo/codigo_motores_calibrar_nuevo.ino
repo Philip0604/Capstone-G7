@@ -85,9 +85,9 @@ float DECEL_MAX = 400.0f;           // rpm/s: frena mas rapido de lo que acelera
 // La correccion es una FRACCION de la velocidad base: asi el robot dobla igual de "cerrado" rapido o lento.
 //   correccion (rpm) = base * (KP_LATERAL*errorLateral + KP_ANGULAR*errorAngular), limitada a +-CORRECCION_MAX
 // Fraccion 1.0 => una rueda se detiene y la otra va al doble.
-float KP_LATERAL = 0.35f;
-float KP_ANGULAR = 0.50f;
-float CORRECCION_MAX = 0.80f;
+float KP_LATERAL = 1.20f;  // antes con 0.35 y 0.2
+float KP_ANGULAR = 1.50f;
+float CORRECCION_MAX = 1.00f;
 
 // ENCODERS -> pins y funciones
 const int PIN_ENC_L_A = 2;   // ENC_L_A -> GIGA D2   encoder A de motor izquierdo
