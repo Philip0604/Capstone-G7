@@ -81,7 +81,7 @@ class DetectorPista:
         fondo = cv2.blur(v, self.k_fondo)
         contraste = cv2.subtract(v, fondo)
 
-        m = (contraste > p.CONTRASTE_MIN) & (v > p.BRILLO_MIN) & (s < p.SATURACION_MAX)
+        m = (contraste > p.CONTRASTE_MIN) & (v > p.BRILLO_MIN) & (s < p.SATURACION_MAX) & (v < 241) & (s > 9)
         m &= ~self.mascara_vegetacion(hsv)
         m = m.astype(np.uint8) * 255
         m = cv2.morphologyEx(m, cv2.MORPH_OPEN, self.k_open)
