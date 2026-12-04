@@ -393,7 +393,7 @@ class DetectorPista:
         x_der = der_o["a"] * y_ref + der_o["b"]
         if x_der <= x_izq:
             return None
-        x_centro = 0.5 * (x_izq + x_der) + 0.2 * self.w
+        x_centro = 0.5 * (x_izq + x_der) - 0.2 * self.w
         semiancho = 0.5 * (x_der - x_izq)
         x_robot = self.w / 2.0
 
