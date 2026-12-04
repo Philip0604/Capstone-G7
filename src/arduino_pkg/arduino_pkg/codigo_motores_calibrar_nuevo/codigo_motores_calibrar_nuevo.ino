@@ -87,7 +87,7 @@ float DECEL_MAX = 400.0f;           // rpm/s: frena mas rapido de lo que acelera
 // Fraccion 1.0 => una rueda se detiene y la otra va al doble.
 float KP_LATERAL = 1.20f;  // antes con 0.35 y 0.2
 float KP_ANGULAR = 1.50f;
-float CORRECCION_MAX = 1.00f;
+float CORRECCION_MAX = 0.80f;
 
 // ENCODERS -> pins y funciones
 const int PIN_ENC_L_A = 2;   // ENC_L_A -> GIGA D2   encoder A de motor izquierdo
@@ -590,8 +590,8 @@ void publicarEstado(unsigned long ahora) {
     bool detenido = motoresDetenidos;
 
     int n = snprintf(buffer_estado, sizeof(buffer_estado),
-        "%s | t=%lu pid_data hace %ldms lat=%d ang=%d cara=%dpx (%dcm) | usuario=%d (hace %ldms) | "
-        "\nbase=%d objL=%d objR=%d rpmL=%d rpmR=%d cmdL=%d cmdR=%d",
+        // "%s | t=%lu pid_data hace %ldms lat=%d ang=%d cara=%dpx (%dcm) | usuario=%d (hace %ldms) | "
+        "base=%d objL=%d objR=%d rpmL=%d rpmR=%d cmdL=%d cmdR=%d",
         motivo, ahora, hacePid,
         (int)(errorLateral * 100), (int)(errorAngular * 100), distancia, (int)(distUsuarioM * 100),
         (int)usuarioDetectado, haceCara,
