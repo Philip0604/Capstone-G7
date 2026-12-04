@@ -15,9 +15,9 @@ ANCHO_PROCESO = 320
 # # Altura (fraccion) donde se mide la posicion de las lineas para el error lateral.
 # Y_REFERENCIA = 0.90
 
-Y_SUPERIOR = 0.25
-TRAPECIO_SUP_IZQ = 0.18
-TRAPECIO_SUP_DER = 0.88
+Y_SUPERIOR = 0.62          # floor starts ~0.55; horizon is at 0.51
+TRAPECIO_SUP_IZQ = 0.387   # trapezoid that converges at the horizon (y = 0.51),
+TRAPECIO_SUP_DER = 0.613   # centred on the camera
 TRAPECIO_INF_IZQ = 0.00
 TRAPECIO_INF_DER = 1.00
 Y_REFERENCIA = 0.75
@@ -38,8 +38,8 @@ VEG_VENTANA = 21              # px (impar) del entorno que se revisa
 
 TAM_FONDO = 41
 CONTRASTE_MIN = 40
-BRILLO_MIN = 185
-SATURACION_MAX = 35
+BRILLO_MIN = 194
+SATURACION_MAX = 20
 VEG_FRACCION_MAX = 1.0
 
 # --- Busqueda de lineas -------------------------------------------------------
