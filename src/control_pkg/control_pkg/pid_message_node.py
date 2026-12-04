@@ -31,7 +31,7 @@ class PIDMessageNode(Node):
         # recibe los diferentes valores que vienen de diferentes nodos
         self.sub_distance = self.create_subscription(Int32, "/user_distance", self.user_distance_callback, 10)
         self.sub_robot_state = self.create_subscription(String, "/robot_state", self.robot_state_callback, 10)
-        self.sub_pista = self.create_subscription(Bool, "/pista/detectada", self.pista_callback, 10)
+        # self.sub_pista = self.create_subscription(Bool, "/pista/detectada", self.pista_callback, 10)
         self.sub_lat_error = self.create_subscription(Float32, "/lateral_error", self.lat_error_callback, 10)
         self.sub_ang_error = self.create_subscription(Float32, "/angular_error", self.ang_error_callback, 10)
 
