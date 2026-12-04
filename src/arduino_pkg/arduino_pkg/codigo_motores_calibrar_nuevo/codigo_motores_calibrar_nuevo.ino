@@ -73,7 +73,7 @@ float FILTRO_RPM = 0.5f;  // filtro de la medicion de rpm (1 = sin filtro). 1 pu
 // El ancho de la cara (px) NO es lineal con la distancia: ancho * distancia ~ constante.
 // Medido: 33 px ~ 2.7 m y 37 px ~ 2.4 m  ->  K_CARA ~ 89 px*m. Recalibrar si se cambia la webcam o su resolucion.
 float K_CARA = 89.0f;               // px * m
-float DISTANCIA_OBJETIVO_M = 2.6f;  // m (equivale a __, el objetivo anterior)
+float DISTANCIA_OBJETIVO_M = 3.2f;  // m (equivale a __, el objetivo anterior)
 float ZONA_MUERTA_M = 0.10f;        // si el usuario esta a menos de 10 cm de mas cerca que el objetivo no se avanza
 float KP_DIST = 80.0f;              // rpm por metro que el usuario esta MAS CERCA que el objetivo
 float KI_DIST = 0.0f;               // rpm por (m * s): con > 0 se elimina la diferencia al caminar a velocidad constante
@@ -85,8 +85,8 @@ float DECEL_MAX = 400.0f;           // rpm/s: frena mas rapido de lo que acelera
 // La correccion es una FRACCION de la velocidad base: asi el robot dobla igual de "cerrado" rapido o lento.
 //   correccion (rpm) = base * (KP_LATERAL*errorLateral + KP_ANGULAR*errorAngular), limitada a +-CORRECCION_MAX
 // Fraccion 1.0 => una rueda se detiene y la otra va al doble.
-float KP_LATERAL = 1.20f;  // antes con 0.35 y 0.2
-float KP_ANGULAR = 1.50f;
+float KP_LATERAL = 0.35f;  // antes con 0.35 y 0.2
+float KP_ANGULAR = 0.2f;
 float CORRECCION_MAX = 0.80f;
 
 // ENCODERS -> pins y funciones
@@ -592,12 +592,12 @@ void publicarEstado(unsigned long ahora) {
     int n = snprintf(buffer_estado, sizeof(buffer_estado),
         // "%s | t=%lu pid_data hace %ldms lat=%d ang=%d cara=%dpx (%dcm) | usuario=%d (hace %ldms) | "
         "base=%d objL=%d objR=%d rpmL=%d rpmR=%d cmdL=%d cmdR=%d",
-        motivo, ahora, hacePid,
-        (int)(errorLateral * 100), (int)(errorAngular * 100), distancia, (int)(distUsuarioM * 100),
-        (int)usuarioDetectado, haceCara,
-        detenido ? 0 : (int)logBase, detenido ? 0 : (int)logObjL, detenido ? 0 : (int)logObjR,
-        detenido ? 0 : (int)logRpmL, detenido ? 0 : (int)logRpmR,
-        detenido ? 0 : logVelL, detenido ? 0 : logVelR);
+        // motivo, ahora, hacePid,
+        // (int)(errorLateral * 100), (int)(errorAngular * 100), distancia, (int)(distUsuarioM * 100),
+        // (int)usuarioDetectado, haceCara,
+        (int)logBase, (int)logObjL, (int)logObjR,
+        (int)logRpmL, (int)logRpmR,
+        logVelL, logVelR);
     if (n < 0) return;
     if (n >= (int)sizeof(buffer_estado)) n = sizeof(buffer_estado) - 1;
     msg_estado.data.size = n;
