@@ -50,7 +50,7 @@ Sabertooth ST(128, Serial2);   // se crea "ST" que representa el sabertooth con 
 const float RPM_MAX = 160.0f;  // rpm max estimada multiplicando 0.75 por el rpm max sin ruedas (al medirlo da alrededor de 225 rpm con vel = 100)
                                // para llegar a 6km/h (1,67m/s) se necesita como 200 rpm, entonces con 160 se llega a una velocidad de 4,8km/h (1,34m/s)
 
-const int CMD_MAX = 100;  // valor maximo para comandos a motores (va de -127 a 127)
+const int CMD_MAX = 75;  // valor maximo para comandos a motores (va de -127 a 127)
 
 const float PULSOS_VUELTA = 480.0f;    // cantidad de pulsos medidos por encoder por revolucion (valor para pololu 4752 de 1:30)
 
